@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -87,6 +88,33 @@ class AuthRbacTest extends BaseIntegrationTest {
         String admin = adminToken();
         assertEquals(200, get("/api/admin/users", admin).getStatusCode().value());
         assertEquals(401, get("/api/admin/users", null).getStatusCode().value());
+    }
+
+    @Test
+    void crossTenantOrderNotFoundAndErpRoleForbidden() {
+        long cat = createCategoryL2();
+        ShopFixture shop1 = createShop("RBAC 店1", "rbac_owner1");
+        ShopFixture shop2 = createShop("RBAC 店2", "rbac_owner2");
+        long sku2 = createProductWithSku(shop2.merchantId(), shop2.warehouseId(), cat, "店铺2商品", "RBAC-SKU2", "50.00", 5);
+        UserFixture u = createUser("rbac_user");
+        ResponseEntity<Map> created = post("/api/orders",
+                Map.of("items", List.of(Map.of("skuId", sku2, "quantity", 1)), "addressId", u.addressId(), "coupons", List.of()), u.token());
+        assertEquals(200, created.getStatusCode().value());
+        String orderNo = (String) ((List<?>) data(created).get("orderNos")).get(0);
+        // 商家1 员工访问商家2 订单 → 404
+        assertEquals(404, get("/api/merchant/orders/" + orderNo, shop1.ownerToken()).getStatusCode().value());
+        assertEquals(200, get("/api/merchant/orders/" + orderNo, shop2.ownerToken()).getStatusCode().value());
+        // 其他用户访问订单 → 404
+        UserFixture other = createUser("rbac_other");
+        assertEquals(404, get("/api/orders/" + orderNo, other.token()).getStatusCode().value());
+        // ERP WAREHOUSE 调采购审批 → 403
+        String whToken = createErpStaff(shop1.merchantId(), "rbac_wh", "WAREHOUSE");
+        long supplierId = db.insert("INSERT INTO supplier (merchant_id, name, status) VALUES (?, '供应商', 'ENABLE')", shop1.merchantId());
+        long poId = db.insert("INSERT INTO purchase_order (po_no, merchant_id, supplier_id, warehouse_id, status, total_amount) "
+                + "VALUES ('PO-RBAC-1', ?, ?, ?, 'SUBMITTED', 100.00)", shop1.merchantId(), supplierId, shop1.warehouseId());
+        assertEquals(403, post("/api/erp/purchase-orders/" + poId + "/approve", null, whToken).getStatusCode().value());
+        // 商家员工访问平台管理接口 → 403
+        assertEquals(403, get("/api/admin/users", shop1.ownerToken()).getStatusCode().value());
     }
 
     @Test

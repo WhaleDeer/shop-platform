@@ -159,7 +159,28 @@ public abstract class BaseIntegrationTest {
                         + "VALUES (?, ?, ?, '默认规格', '{}'::jsonb, ?, 'ENABLE', 0)", spuId, merchantId, skuCode, p);
         db.insert("INSERT INTO inventory (warehouse_id, merchant_id, sku_id, stock, locked_stock, bin_code) VALUES (?, ?, ?, ?, 0, 'A-01')",
                 warehouseId, merchantId, skuId, stock);
+        db.insert("INSERT INTO stock_movement (movement_no, merchant_id, warehouse_id, sku_id, type, quantity, before_stock, after_stock, ref_type, remark) "
+                + "VALUES (?, ?, ?, ?, 'OTHER_IN', ?, 0, ?, 'INIT', '初始库存')",
+                "SMINIT-" + skuCode, merchantId, warehouseId, skuId, stock, stock);
         return skuId;
+    }
+
+    protected String createErpStaff(long merchantId, String loginName, String role) {
+        long accountId = createAccountFast(loginName);
+        db.insert("INSERT INTO merchant_staff (merchant_id, account_id, dept, staff_role, status) VALUES (?, ?, 'ERP', ?, 'ACTIVE')",
+                merchantId, accountId, role);
+        return login(loginName, "User@123456");
+    }
+
+    protected String createMerchantStaff(long merchantId, String loginName, String role) {
+        long accountId = createAccountFast(loginName);
+        db.insert("INSERT INTO merchant_staff (merchant_id, account_id, dept, staff_role, status) VALUES (?, ?, 'MERCHANT', ?, 'ACTIVE')",
+                merchantId, accountId, role);
+        return login(loginName, "User@123456");
+    }
+
+    protected ResponseEntity<Map> shipOrder(String erpWarehouseToken, String orderNo) {
+        return post("/api/erp/shipments", Map.of("orderNo", orderNo, "logisticsCompanyCode", "SF", "trackingNo", "SF" + orderNo), erpWarehouseToken);
     }
 
     protected UserFixture createUser(String loginName) {
@@ -167,7 +188,9 @@ public abstract class BaseIntegrationTest {
         long addressId = db.insert(
                 "INSERT INTO user_address (user_id, receiver, phone, province, city, district, detail, is_default) "
                         + "VALUES (?, '收货人', '13800000000', '测试省', '测试市', '测试区', '测试路 1 号', true)", userId);
-        db.insert("INSERT INTO wallet (owner_type, owner_id, balance, frozen) VALUES ('USER', ?, 500.00, 0)", userId);
+        long walletId = db.insert("INSERT INTO wallet (owner_type, owner_id, balance, frozen) VALUES ('USER', ?, 500.00, 0)", userId);
+        db.insert("INSERT INTO wallet_transaction (txn_no, wallet_id, type, amount, balance_after, ref_type, remark) "
+                + "VALUES (?, ?, 'RECHARGE', 500.00, 500.00, 'INIT', '初始余额')", "WTINIT-" + loginName, walletId);
         return new UserFixture(userId, addressId, login(loginName, "User@123456"));
     }
 }

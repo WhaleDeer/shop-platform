@@ -22,7 +22,14 @@ const routes: RouteRecordRaw[] = [
       { path: 'orders', component: () => import('@/views/Orders.vue'), meta: { auth: true } },
       { path: 'orders/:orderNo', component: () => import('@/views/OrderDetail.vue'), meta: { auth: true } },
       { path: 'pay/:orderNo', component: () => import('@/views/Pay.vue'), meta: { auth: true } },
-      { path: 'wallet', component: () => import('@/views/Wallet.vue'), meta: { auth: true } }
+      { path: 'wallet', component: () => import('@/views/Wallet.vue'), meta: { auth: true } },
+      { path: 'after-sales', component: () => import('@/views/AfterSales.vue'), meta: { auth: true } },
+      { path: 'after-sales/:no', component: () => import('@/views/AfterSaleDetail.vue'), meta: { auth: true } },
+      { path: 'coupons', component: () => import('@/views/Coupons.vue'), meta: { auth: true } },
+      { path: 'coupon-center', component: () => import('@/views/CouponCenter.vue') },
+      { path: 'favorites', component: () => import('@/views/Favorites.vue'), meta: { auth: true } },
+      { path: 'profile', component: () => import('@/views/Profile.vue'), meta: { auth: true } },
+      { path: 'merchant-apply', component: () => import('@/views/MerchantApply.vue'), meta: { auth: true } }
     ]
   },
   { path: '/:pathMatch(.*)*', redirect: '/' }

@@ -164,6 +164,8 @@ export interface OrderDetail {
   userId: number
   merchantId: number
   shopName?: string
+  buyerNickname?: string
+  buyerLoginName?: string
   status: string
   itemAmount: string
   promotionId: number | null

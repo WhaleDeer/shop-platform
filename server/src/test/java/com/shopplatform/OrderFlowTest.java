@@ -82,9 +82,19 @@ class OrderFlowTest extends BaseIntegrationTest {
         assertEquals(1, ((Number) db.row("SELECT locked_stock FROM inventory WHERE sku_id = ?", skuA1).get("lockedStock")).intValue());
         assertEquals(1, ((Number) db.row("SELECT locked_stock FROM inventory WHERE sku_id = ?", skuB1).get("lockedStock")).intValue());
 
-        // 模拟发货（发货接口在步骤 8 实现），随后确认收货 → COMPLETED + 商家账本
+        // 发货（ERP 仓管）→ 库存 stock−q、locked−q、SALE_OUT 一条；随后确认收货 → COMPLETED + 商家账本
         long orderId1 = ((Number) o1.get("id")).longValue();
-        db.update("UPDATE trade_order SET status = 'SHIPPED', ship_time = now() WHERE id = ?", orderId1);
+        ResponseEntity<Map> paid = post("/api/pay/order/" + orderNo1, Map.of("channel", "BALANCE"), u.token());
+        assertEquals(200, paid.getStatusCode().value(), String.valueOf(paid.getBody()));
+        assertEquals("PAID", db.row("SELECT status FROM trade_order WHERE id = ?", orderId1).get("status"));
+        String erpToken = createErpStaff(shop1.merchantId(), "flow_erp", "WAREHOUSE");
+        ResponseEntity<Map> shipped = shipOrder(erpToken, orderNo1);
+        assertEquals(200, shipped.getStatusCode().value(), String.valueOf(shipped.getBody()));
+        assertEquals("SHIPPED", db.row("SELECT status FROM trade_order WHERE id = ?", orderId1).get("status"));
+        Map<String, Object> invA1 = db.row("SELECT stock, locked_stock FROM inventory WHERE sku_id = ?", skuA1);
+        assertEquals(9, ((Number) invA1.get("stock")).intValue());
+        assertEquals(0, ((Number) invA1.get("lockedStock")).intValue());
+        assertEquals(1L, db.count("SELECT count(*) FROM stock_movement WHERE sku_id = ? AND type = 'SALE_OUT' AND ref_id = ?", skuA1, orderNo1));
         ResponseEntity<Map> confirm = post("/api/orders/" + orderNo1 + "/confirm-receive", null, u.token());
         assertEquals(200, confirm.getStatusCode().value());
         assertEquals("COMPLETED", db.row("SELECT status FROM trade_order WHERE id = ?", orderId1).get("status"));

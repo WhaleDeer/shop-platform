@@ -2,36 +2,41 @@
 
 ## 结构
 - `server/` — Spring Boot 3.5.6 + MyBatis-Plus 3.5.6 + Flyway，单 Maven 工程，按业务域分包（modular monolith）
-- `web/` — pnpm workspace：`packages/shared` + `apps/web-user`（端口 5173，base `/`）+ `apps/web-admin`（端口 5174，base `/admin/`）
-- `deploy/` — 服务器 Dockerfile / Nginx 配置 / deploy.sh
-- `docs/deploy.md` — 上线步骤
+  - `common/`（ApiResponse/PageResult/ErrorCode/BizException/GlobalExceptionHandler/Audit+Aspect/OrderNoGenerator/MoneyUtils/Db）
+  - `config/`（Security/MybatisPlus/Jackson/WebMvc/ConfigService）、`security/`（JwtService/JwtAuthFilter/AuthContext/AuthPrincipal）
+  - 业务包：`auth` `user` `merchant` `catalog` `cart` `marketing` `trade` `payment` `erp` `admin` `file` `job`
+- `web/` — pnpm workspace：`packages/shared` + `apps/web-user`（5173，base `/`）+ `apps/web-admin`（5174，base `/admin/`）
+- `deploy/` — `server.Dockerfile`、`web.Dockerfile`、`nginx/default.conf`、`deploy.sh`、`postgres/init/`
+- `docs/deploy.md` — 上线步骤；`docker-compose.yml` — 整栈编排
 
 ## 技术栈
 - Java 21（`JAVA_HOME=D:\code\jdk21`）、Maven 3.9.16（`D:\code\maven\bin\mvn.cmd`）
-- PostgreSQL 16 + Redis 7（本地开发：Docker Compose 或便携进程，端口/凭据一致）
+- PostgreSQL 16 + Redis 7；本地开发无 Docker Desktop，用便携进程：PG16 `D:\code\pg16` 数据 `D:\code\pg16data` 跑 `127.0.0.1:5433`（5432 被本机 PG18 服务占用），Redis `D:\code\redis` 跑 `127.0.0.1:6379` 密码 `shop_dev_pw`。`docker-compose.yml` 仍按 5432/6379 + 服务名 postgres/redis 交付服务器
 - Vue 3 + TS + Vite + Pinia + Vue Router + Element Plus + axios
-- 支付全程模拟（模拟网关 + HMAC 签名 + 重试幂等 + 虚拟钱包 + 结算/提现/对账）
 
 ## 命令
-- 依赖：`docker compose up -d postgres redis`（或便携 PG/Redis，见 `docs/deploy.md`）
-- 后端：`cd server && D:\code\maven\bin\mvn.cmd -DskipTests package`；dev 启动 `D:\code\jdk21\bin\java -jar target/shop-server.jar --spring.profiles.active=dev`
-- 测试：`cd server && D:\code\maven\bin\mvn.cmd test`（连 `shop_test` 库 + Redis，测试前清表）
-- 前端：`cd web && pnpm install && pnpm dev:user` / `pnpm dev:admin`；构建 `pnpm -r build`；类型检查 `pnpm typecheck`
-- 整栈：`docker compose up -d --build`
+- 后端构建：`cd server && D:\code\maven\bin\mvn.cmd -DskipTests package`
+- 后端 dev：`D:\code\jdk21\bin\java.exe -jar target\shop-server.jar --spring.profiles.active=dev`（demo-seed=true，自动种子演示数据）
+- 后端测试：`cd server && D:\code\maven\bin\mvn.cmd test`（profile=test，连 `shop_test` @5433 + Redis；`BaseIntegrationTest` 每用例 TRUNCATE 业务表 + FLUSHDB；SimNotifyJob 在测试中回调地址为 `http://127.0.0.1:1`，回调通过直接签名调用 `/api/pay/callback/*` 验证）
+- 前端：`cd web && pnpm install`（若 lockfile 变更用 `--no-frozen-lockfile`）；`pnpm dev:user` / `pnpm dev:admin`；`pnpm -r build`；`pnpm typecheck`
+- 整栈：`docker compose up -d --build`（本机无 Docker 未执行，交付服务器验证）
 
-## 演示账号（dev 默认，`app.demo-seed=true`）
-- 管理员 `admin / Admin@123456`（`admin_level=SUPER`）
-- 用户 `13800000001 / User@123456`（钱包初始 500.00）
+## 演示账号（dev）
+- 管理员 `admin / Admin@123456`（SUPER）
+- 用户 `13800000001 / User@123456`（钱包 500）
 - 商家 owner `merchant1 / Merchant@123456`（数码优选）、`merchant2 / Merchant@123456`（服饰小铺）
-- 员工（merchant1）：`erp_wh`、`erp_buy`、`erp_fin`、`mer_ops`，密码 `Staff@123456`
+- 员工（merchant1）：`erp_wh`（WAREHOUSE）、`erp_buy`（PURCHASER）、`erp_fin`（FINANCE）、`mer_ops`（MERCHANT OPERATOR），密码 `Staff@123456`
 
 ## 约定
-- 统一响应 `{"code":0,"errorCode":"OK","message":"ok","data":...}`；失败走 HTTP 状态码 + errorCode
-- 金额 `NUMERIC(14,2)` / `BigDecimal`（HALF_UP），JSON 一律字符串两位小数
-- 时间 `timestamptz` / `OffsetDateTime` ISO-8601；业务时区 `Asia/Shanghai`
-- 权限：`AuthContext.requireLogin/requireAdmin/requireStaff/requireMerchantOwner`，不用 `@PreAuthorize` 角色串
+- 数据访问：`account/merchant/merchant_staff` 用 MyBatis-Plus（`@Mapper` + `@MapperScan(annotationClass=Mapper.class)`）；其余业务 SQL 统一用 `common.Db`（JdbcTemplate 封装：行键转 camelCase、JSONB→对象、timestamptz→OffsetDateTime、`insert` 返回 id）。原子更新/行锁 SQL 直接写在 Service。
+- 统一响应 `{"code":0,"errorCode":"OK","message":"ok","data":...}`；失败走 HTTP 状态码 + errorCode；金额 JSON 一律字符串两位小数（JacksonConfig 全局序列化 BigDecimal）
+- 时间 `timestamptz` / `OffsetDateTime`；业务时区 `Asia/Shanghai`
+- 权限：`AuthContext.requireLogin/requireAdmin(superOnly)/requireStaff(dept, roles...)/requireMerchantOwner/requireFinance`，不用 `@PreAuthorize`
 - 商家域查询强制 `merchant_id = principal.merchantId`；跨租户返回 404
-- 单号 `OrderNoGenerator`：`ORD/PAY/RFD/AS/RC/ST/WD/SM/PO/STK` + 时间 + 4 随机
-- 写接口统一 `@Audit(module, action)`
-- 数据库结构以 `server/src/main/resources/db/migration/V1__init.sql` 为准；改字段需同步迁移
-- 禁止：`account_type` 列（员工看 `merchant_staff`，管理员看 `admin_level`）、真实支付渠道、用户余额提现、Tailwind/图表库
+- 写接口统一 `@Audit(module, action)`（AOP 落 `audit_log`，密码/token 字段脱敏）
+- 库存变动唯一入口 `erp.InventoryService.applyMovement` / `shipOut`（保证 `stock_movement` 与 `inventory` 一致；对账 STOCK 校验依赖 `stock = Σ stock_movement.quantity`，任何初始库存都必须写 INIT 流水）
+- 钱包变更一律 `SELECT ... FOR UPDATE` 后写 `wallet_transaction`（余额 = Σ 流水）；提现冻结额 = Σ APPLYING 提现
+- 支付幂等：回调按 payment 状态机处理（PENDING/CLOSED → SUCCESS，SUCCESS/FAILED 忽略），订单 CAS 失败或晚到支付走 `CANCEL_COMPENSATE` 退款入用户钱包
+- 定时任务（`job/`）：全部先 `JobLock.tryLock` Redis SET NX，执行后 `unlock`；SimNotifyJob 每 2s 投递模拟回调，重试 5·2^(n-1) 秒封顶 120s，10 次失败置 FAILED
+- 数据库结构以 `server/src/main/resources/db/migration/` 为准（V1 全量 + V2 after_sale）；改字段需新增迁移
+- 禁止：`account_type` 列、真实支付渠道、用户余额提现、Tailwind/图表库

@@ -27,6 +27,10 @@ const routes: RouteRecordRaw[] = [
       { path: 'merchant/coupons', component: () => import('@/views/merchant/Coupons.vue'), meta: { roles: ['MERCHANT'] } },
       { path: 'merchant/promotions', component: () => import('@/views/merchant/Promotions.vue'), meta: { roles: ['MERCHANT'] } },
       { path: 'merchant/seckills', component: () => import('@/views/merchant/Seckills.vue'), meta: { roles: ['MERCHANT'] } },
+      { path: 'merchant/orders', component: () => import('@/views/merchant/Orders.vue'), meta: { roles: ['MERCHANT'] } },
+      { path: 'merchant/orders/:orderNo', component: () => import('@/views/merchant/OrderDetail.vue'), meta: { roles: ['MERCHANT'] } },
+      { path: 'merchant/after-sales', component: () => import('@/views/merchant/AfterSales.vue'), meta: { roles: ['MERCHANT'] } },
+      { path: 'merchant/reviews', component: () => import('@/views/merchant/Reviews.vue'), meta: { roles: ['MERCHANT'] } },
       // ERP
       { path: 'erp/dashboard', component: () => import('@/views/erp/Dashboard.vue'), meta: { roles: ['ERP'] } },
       { path: 'erp/inventory', component: () => import('@/views/erp/Inventory.vue'), meta: { roles: ['ERP'] } },
@@ -47,6 +51,11 @@ const routes: RouteRecordRaw[] = [
       { path: 'erp/warehouses', component: () => import('@/views/erp/Warehouses.vue'), meta: { roles: ['ERP'] } },
       { path: 'erp/shipments', component: () => import('@/views/erp/Shipments.vue'), meta: { roles: ['ERP'] } },
       // 财务（OWNER 或 ERP FINANCE）
+      { path: 'finance/settlements', component: () => import('@/views/finance/Settlements.vue'), meta: { roles: ['MERCHANT', 'ERP'], finance: true } },
+      { path: 'finance/withdrawals', component: () => import('@/views/finance/Withdrawals.vue'), meta: { roles: ['MERCHANT', 'ERP'], finance: true } },
+      { path: 'finance/wallet', component: () => import('@/views/finance/Wallet.vue'), meta: { roles: ['MERCHANT', 'ERP'], finance: true } },
+      { path: 'finance/ledgers', component: () => import('@/views/finance/Ledgers.vue'), meta: { roles: ['MERCHANT', 'ERP'], finance: true } },
+      { path: 'finance/reconciliation', component: () => import('@/views/finance/Reconciliation.vue'), meta: { roles: ['MERCHANT', 'ERP'], finance: true } },
       { path: 'finance/reports', component: () => import('@/views/finance/Reports.vue'), meta: { roles: ['MERCHANT', 'ERP'], finance: true } },
       // 平台管理
       { path: 'platform/dashboard', component: () => import('@/views/platform/Dashboard.vue'), meta: { roles: ['ADMIN'] } },
@@ -54,7 +63,15 @@ const routes: RouteRecordRaw[] = [
       { path: 'platform/merchants', component: () => import('@/views/platform/Merchants.vue'), meta: { roles: ['ADMIN'] } },
       { path: 'platform/categories', component: () => import('@/views/platform/Categories.vue'), meta: { roles: ['ADMIN'] } },
       { path: 'platform/coupons', component: () => import('@/views/platform/Coupons.vue'), meta: { roles: ['ADMIN'] } },
-      { path: 'platform/seckills', component: () => import('@/views/platform/Seckills.vue'), meta: { roles: ['ADMIN'] } }
+      { path: 'platform/seckills', component: () => import('@/views/platform/Seckills.vue'), meta: { roles: ['ADMIN'] } },
+      { path: 'platform/orders', component: () => import('@/views/platform/Orders.vue'), meta: { roles: ['ADMIN'] } },
+      { path: 'platform/finance/settlements', component: () => import('@/views/platform/FinanceSettlements.vue'), meta: { roles: ['ADMIN'] } },
+      { path: 'platform/finance/withdrawals', component: () => import('@/views/platform/FinanceWithdrawals.vue'), meta: { roles: ['ADMIN'] } },
+      { path: 'platform/finance/reconciliation', component: () => import('@/views/platform/FinanceReconciliation.vue'), meta: { roles: ['ADMIN'] } },
+      { path: 'platform/finance/sim-trades', component: () => import('@/views/platform/SimTrades.vue'), meta: { roles: ['ADMIN'] } },
+      { path: 'platform/audit-logs', component: () => import('@/views/platform/AuditLogs.vue'), meta: { roles: ['ADMIN'] } },
+      { path: 'platform/configs', component: () => import('@/views/platform/Configs.vue'), meta: { roles: ['ADMIN'], super: true } },
+      { path: 'platform/reports', component: () => import('@/views/platform/Reports.vue'), meta: { roles: ['ADMIN'] } }
     ]
   },
   { path: '/:pathMatch(.*)*', redirect: '/' }
@@ -99,6 +116,9 @@ router.beforeEach(async (to) => {
     return auth.homePath
   }
   if (to.meta.finance && !auth.canFinance) {
+    return auth.homePath
+  }
+  if (to.meta.super && !auth.isSuper) {
     return auth.homePath
   }
   return true

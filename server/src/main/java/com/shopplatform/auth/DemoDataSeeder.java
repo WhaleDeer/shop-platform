@@ -50,6 +50,9 @@ public class DemoDataSeeder implements ApplicationRunner {
         }
         long userId = createAccount("13800000001", "13800000001", "User@123456", "演示用户", null);
         createWallet("USER", userId, "500.00");
+        long userWalletId = ((Number) db.row("SELECT id FROM wallet WHERE owner_type = 'USER' AND owner_id = ?", userId).get("id")).longValue();
+        db.insert("INSERT INTO wallet_transaction (txn_no, wallet_id, type, amount, balance_after, ref_type, remark) "
+                + "VALUES ('WTINITUSERDEMO', ?, 'RECHARGE', 500.00, 500.00, 'INIT', '演示数据初始余额')", userWalletId);
 
         long m1 = createMerchant("数码优选", "merchant1", "Merchant@123456", "数码优选店主");
         long w1 = createWarehouse(m1, "主仓", "MAIN");
@@ -166,6 +169,9 @@ public class DemoDataSeeder implements ApplicationRunner {
                     spuId, merchantId, s.code(), s.name(), toJson(s.specs()), new BigDecimal(s.price()));
             db.insert("INSERT INTO inventory (warehouse_id, merchant_id, sku_id, stock, locked_stock, bin_code) VALUES (?, ?, ?, 100, 0, 'A-01')",
                     warehouseId, merchantId, skuId);
+            db.insert("INSERT INTO stock_movement (movement_no, merchant_id, warehouse_id, sku_id, type, quantity, before_stock, after_stock, ref_type, remark) "
+                            + "VALUES (?, ?, ?, ?, 'OTHER_IN', 100, 0, 100, 'INIT', '演示数据初始库存')",
+                    "SMINIT" + spuId + "_" + skuId, merchantId, warehouseId, skuId);
             if (firstSkuId == 0) {
                 firstSkuId = skuId;
             }

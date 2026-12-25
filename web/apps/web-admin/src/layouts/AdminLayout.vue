@@ -38,14 +38,25 @@ interface MenuItem {
 
 const menus = computed<MenuItem[]>(() => {
   if (auth.role === 'ADMIN') {
-    return [
+    const items: MenuItem[] = [
       { path: '/platform/dashboard', label: '平台概览' },
       { path: '/platform/users', label: '用户管理' },
       { path: '/platform/merchants', label: '商家管理' },
       { path: '/platform/categories', label: '类目管理' },
       { path: '/platform/coupons', label: '平台券' },
-      { path: '/platform/seckills', label: '秒杀审核' }
+      { path: '/platform/seckills', label: '秒杀审核' },
+      { path: '/platform/orders', label: '平台订单' },
+      { path: '/platform/finance/settlements', label: '结算管理' },
+      { path: '/platform/finance/withdrawals', label: '提现审核' },
+      { path: '/platform/finance/reconciliation', label: '对账管理' },
+      { path: '/platform/finance/sim-trades', label: '模拟交易' },
+      { path: '/platform/audit-logs', label: '操作日志' },
+      { path: '/platform/reports', label: '平台报表' }
     ]
+    if (auth.isSuper) {
+      items.push({ path: '/platform/configs', label: '平台配置' })
+    }
+    return items
   }
   if (auth.role === 'MERCHANT') {
     const items: MenuItem[] = [
@@ -54,13 +65,23 @@ const menus = computed<MenuItem[]>(() => {
       { path: '/merchant/products', label: '商品管理' },
       { path: '/merchant/coupons', label: '优惠券' },
       { path: '/merchant/promotions', label: '满减活动' },
-      { path: '/merchant/seckills', label: '秒杀活动' }
+      { path: '/merchant/seckills', label: '秒杀活动' },
+      { path: '/merchant/orders', label: '订单管理' },
+      { path: '/merchant/after-sales', label: '售后管理' },
+      { path: '/merchant/reviews', label: '评价管理' }
     ]
     if (auth.staff?.staffRole === 'OWNER') {
       items.push({ path: '/merchant/staff', label: '员工管理' })
     }
     if (auth.canFinance) {
-      items.push({ path: '/finance/reports', label: '财务报表' })
+      items.push(
+        { path: '/finance/settlements', label: '结算单' },
+        { path: '/finance/withdrawals', label: '提现管理' },
+        { path: '/finance/wallet', label: '商家钱包' },
+        { path: '/finance/ledgers', label: '商家账本' },
+        { path: '/finance/reconciliation', label: '对账记录' },
+        { path: '/finance/reports', label: '财务报表' }
+      )
     }
     return items
   }
@@ -78,7 +99,14 @@ const menus = computed<MenuItem[]>(() => {
       { path: '/erp/shipments', label: '发货管理' }
     ]
     if (auth.canFinance) {
-      items.push({ path: '/finance/reports', label: '财务报表' })
+      items.push(
+        { path: '/finance/settlements', label: '结算单' },
+        { path: '/finance/withdrawals', label: '提现管理' },
+        { path: '/finance/wallet', label: '商家钱包' },
+        { path: '/finance/ledgers', label: '商家账本' },
+        { path: '/finance/reconciliation', label: '对账记录' },
+        { path: '/finance/reports', label: '财务报表' }
+      )
     }
     return items
   }
