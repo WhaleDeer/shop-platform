@@ -1,0 +1,296 @@
+<template>
+  <div class="page" v-loading="loading">
+    <template v-if="order">
+      <div class="card section">
+        <div class="status-row">
+          <el-tag :type="order.status === 'CANCELLED' ? 'info' : order.status === 'PENDING_PAY' ? 'warning' : 'success'" size="large">
+            {{ ORDER_STATUS[order.status] ?? order.status }}
+          </el-tag>
+          <span class="muted">订单号：{{ order.orderNo }}</span>
+        </div>
+        <div v-if="order.shipment" class="shipment">
+          物流：{{ order.shipment.logisticsCompanyName }} · 运单号 {{ order.shipment.trackingNo }}
+        </div>
+        <div class="address muted">
+          收货地址：{{ order.receiverName }} {{ order.receiverPhone }} {{ order.receiverProvince }}{{ order.receiverCity }}{{ order.receiverDistrict }}{{ order.receiverDetail }}
+        </div>
+      </div>
+
+      <div class="card section">
+        <div class="section-title">{{ order.shopName }}</div>
+        <div v-for="it in order.items ?? []" :key="it.id" class="item-row">
+          <div class="item-main">
+            <div class="item-name">{{ it.spuName }}（{{ it.skuName }}）</div>
+            <div class="muted">¥{{ it.unitPrice }} × {{ it.quantity }}</div>
+            <div v-if="Number(it.refundedAmount) > 0" class="muted">已退款 ¥{{ it.refundedAmount }}</div>
+          </div>
+          <div class="item-ops">
+            <div>¥{{ it.payAmount }}</div>
+            <el-button v-if="it.canReview" size="small" type="primary" plain @click="openReview(it)">评价</el-button>
+            <el-button v-if="it.canAfterSale" size="small" @click="openAfterSale(it)">申请售后</el-button>
+          </div>
+        </div>
+        <div class="amount-row"><span class="muted">商品金额</span><span>¥{{ order.itemAmount }}</span></div>
+        <div v-if="Number(order.promotionReduce) > 0" class="amount-row"><span class="muted">满减优惠</span><span class="discount">-¥{{ order.promotionReduce }}</span></div>
+        <div v-if="Number(order.couponDiscount) > 0" class="amount-row"><span class="muted">优惠券</span><span class="discount">-¥{{ order.couponDiscount }}</span></div>
+        <div class="amount-row total-row"><span>实付</span><span class="price">¥{{ order.payAmount }}</span></div>
+        <div v-if="Number(order.refundAmount) > 0" class="amount-row"><span class="muted">已退款</span><span>¥{{ order.refundAmount }}</span></div>
+      </div>
+
+      <div class="card section actions">
+        <el-button v-if="order.canCancel" @click="cancel">取消订单</el-button>
+        <el-button v-if="order.canPay" type="primary" @click="goPay">去支付</el-button>
+        <el-button v-if="order.canConfirm" type="success" @click="confirmReceive">确认收货</el-button>
+      </div>
+
+      <div v-if="(order.afterSales ?? []).length" class="card section">
+        <div class="section-title">售后记录</div>
+        <div v-for="a in order.afterSales" :key="a.id" class="after-sale-row" @click="router.push(`/after-sales/${a.afterSaleNo}`)">
+          <span>{{ AFTER_SALE_TYPE[a.type] ?? a.type }}</span>
+          <span class="muted">{{ AFTER_SALE_STATUS[a.status] ?? a.status }}</span>
+          <span>¥{{ a.refundAmount }}</span>
+        </div>
+      </div>
+
+      <div class="card section">
+        <div class="section-title">订单动态</div>
+        <el-timeline>
+          <el-timeline-item v-for="log in order.statusLogs ?? []" :key="log.id" :timestamp="formatTime(log.createdAt)">
+            {{ log.remark || (ORDER_STATUS[log.toStatus] ?? log.toStatus) }}
+          </el-timeline-item>
+        </el-timeline>
+      </div>
+
+      <el-dialog v-model="reviewVisible" title="发表评价" width="92%" style="max-width: 420px">
+        <el-form label-position="top">
+          <el-form-item label="评分">
+            <el-rate v-model="reviewForm.rating" />
+          </el-form-item>
+          <el-form-item label="评价内容">
+            <el-input v-model="reviewForm.content" type="textarea" :rows="3" placeholder="说说使用感受" />
+          </el-form-item>
+        </el-form>
+        <template #footer>
+          <el-button @click="reviewVisible = false">取消</el-button>
+          <el-button type="primary" @click="submitReview">提交评价</el-button>
+        </template>
+      </el-dialog>
+
+      <el-dialog v-model="afterSaleVisible" title="申请售后" width="92%" style="max-width: 420px">
+        <el-form label-position="top">
+          <el-form-item label="售后类型">
+            <el-radio-group v-model="afterSaleForm.type">
+              <el-radio label="REFUND_ONLY">仅退款</el-radio>
+              <el-radio label="RETURN_REFUND">退货退款</el-radio>
+            </el-radio-group>
+          </el-form-item>
+          <el-form-item label="原因">
+            <el-input v-model="afterSaleForm.reason" placeholder="请填写售后原因" />
+          </el-form-item>
+          <el-form-item label="说明">
+            <el-input v-model="afterSaleForm.description" type="textarea" :rows="2" />
+          </el-form-item>
+        </el-form>
+        <template #footer>
+          <el-button @click="afterSaleVisible = false">取消</el-button>
+          <el-button type="primary" @click="submitAfterSale">提交申请</el-button>
+        </template>
+      </el-dialog>
+    </template>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { onMounted, reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { AFTER_SALE_STATUS, AFTER_SALE_TYPE, ApiError, ORDER_STATUS, formatTime, type OrderDetail, type OrderItem } from '@shop/shared'
+import { http } from '@/api/http'
+
+const route = useRoute()
+const router = useRouter()
+const order = ref<OrderDetail | null>(null)
+const loading = ref(false)
+const reviewVisible = ref(false)
+const reviewTarget = ref<OrderItem | null>(null)
+const reviewForm = reactive({ rating: 5, content: '' })
+const afterSaleVisible = ref(false)
+const afterSaleTarget = ref<OrderItem | null>(null)
+const afterSaleForm = reactive({ type: 'RETURN_REFUND', reason: '', description: '' })
+
+async function load() {
+  loading.value = true
+  try {
+    order.value = await http.get<OrderDetail>(`/orders/${route.params.orderNo}`)
+  } catch (e) {
+    ElMessage.error(e instanceof ApiError ? e.message : '加载失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+async function cancel() {
+  try {
+    await ElMessageBox.confirm('确认取消该订单？', '提示', { type: 'warning' })
+  } catch {
+    return
+  }
+  try {
+    await http.post(`/orders/${order.value?.orderNo}/cancel`)
+    ElMessage.success('已取消')
+    await load()
+  } catch (e) {
+    ElMessage.error(e instanceof ApiError ? e.message : '操作失败')
+  }
+}
+
+function goPay() {
+  if (order.value) {
+    router.push(`/pay/${order.value.orderNo}`)
+  }
+}
+
+async function confirmReceive() {
+  try {
+    await ElMessageBox.confirm('确认已收到商品？', '提示', { type: 'info' })
+  } catch {
+    return
+  }
+  try {
+    await http.post(`/orders/${order.value?.orderNo}/confirm-receive`)
+    ElMessage.success('已确认收货')
+    await load()
+  } catch (e) {
+    ElMessage.error(e instanceof ApiError ? e.message : '操作失败')
+  }
+}
+
+function openReview(item: OrderItem) {
+  reviewTarget.value = item
+  reviewForm.rating = 5
+  reviewForm.content = ''
+  reviewVisible.value = true
+}
+
+async function submitReview() {
+  if (!reviewTarget.value || !order.value) {
+    return
+  }
+  try {
+    await http.post(`/orders/${order.value.orderNo}/items/${reviewTarget.value.id}/review`, { ...reviewForm })
+    ElMessage.success('评价成功')
+    reviewVisible.value = false
+    await load()
+  } catch (e) {
+    ElMessage.error(e instanceof ApiError ? e.message : '评价失败')
+  }
+}
+
+function openAfterSale(item: OrderItem) {
+  afterSaleTarget.value = item
+  afterSaleForm.type = order.value?.status === 'PAID' ? 'REFUND_ONLY' : 'RETURN_REFUND'
+  afterSaleForm.reason = ''
+  afterSaleForm.description = ''
+  afterSaleVisible.value = true
+}
+
+async function submitAfterSale() {
+  if (!afterSaleTarget.value) {
+    return
+  }
+  try {
+    const data = await http.post<{ afterSaleNo: string }>('/after-sales', {
+      orderItemId: afterSaleTarget.value.id,
+      type: afterSaleForm.type,
+      reason: afterSaleForm.reason,
+      description: afterSaleForm.description
+    })
+    ElMessage.success('售后申请已提交')
+    afterSaleVisible.value = false
+    await router.push(`/after-sales/${data.afterSaleNo}`)
+  } catch (e) {
+    ElMessage.error(e instanceof ApiError ? e.message : '提交失败')
+  }
+}
+
+onMounted(load)
+</script>
+
+<style scoped>
+.section {
+  margin-bottom: 12px;
+}
+
+.section-title {
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.status-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.shipment {
+  margin-top: 8px;
+  color: var(--color-success);
+}
+
+.address {
+  margin-top: 6px;
+}
+
+.item-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.item-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.item-ops {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.amount-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 3px 0;
+}
+
+.total-row {
+  border-top: 1px solid var(--color-border);
+  margin-top: 6px;
+  padding-top: 8px;
+  font-weight: 600;
+}
+
+.discount {
+  color: var(--color-success);
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.after-sale-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0;
+  border-top: 1px solid var(--color-border);
+  cursor: pointer;
+}
+</style>

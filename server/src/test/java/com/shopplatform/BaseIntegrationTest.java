@@ -124,4 +124,50 @@ public abstract class BaseIntegrationTest {
         createAccount("admin", "Admin@123456", "SUPER");
         return login("admin", "Admin@123456");
     }
+
+    protected record ShopFixture(long merchantId, long warehouseId, long ownerAccountId, String ownerToken) {
+    }
+
+    protected record UserFixture(long userId, long addressId, String token) {
+    }
+
+    protected long createCategoryL2() {
+        long l1 = db.insert("INSERT INTO category (parent_id, name, level, sort, status) VALUES (NULL, '测试一级', 1, 0, 'ENABLE')");
+        return db.insert("INSERT INTO category (parent_id, name, level, sort, status) VALUES (?, '测试二级', 2, 0, 'ENABLE')", l1);
+    }
+
+    protected ShopFixture createShop(String shopName, String ownerLogin) {
+        long accountId = createAccountFast(ownerLogin);
+        long merchantId = db.insert(
+                "INSERT INTO merchant (shop_name, contact_name, contact_phone, status, commission_rate, open_status, owner_account_id) "
+                        + "VALUES (?, ?, '13800000000', 'APPROVED', 0.0500, 'OPEN', ?)", shopName, shopName, accountId);
+        db.insert("INSERT INTO merchant_staff (merchant_id, account_id, dept, staff_role, status) VALUES (?, ?, 'MERCHANT', 'OWNER', 'ACTIVE')",
+                merchantId, accountId);
+        long warehouseId = db.insert("INSERT INTO warehouse (merchant_id, name, code, is_default, status) VALUES (?, '主仓', 'MAIN', true, 'ENABLE')", merchantId);
+        db.insert("INSERT INTO wallet (owner_type, owner_id, balance, frozen) VALUES ('MERCHANT', ?, 0, 0)", merchantId);
+        return new ShopFixture(merchantId, warehouseId, accountId, login(ownerLogin, "User@123456"));
+    }
+
+    protected long createProductWithSku(long merchantId, long warehouseId, long categoryId, String spuName,
+                                        String skuCode, String price, int stock) {
+        java.math.BigDecimal p = new java.math.BigDecimal(price);
+        long spuId = db.insert(
+                "INSERT INTO spu (merchant_id, category_id, name, subtitle, status, sales_count, min_price, max_price) "
+                        + "VALUES (?, ?, ?, '', 'ON_SALE', 0, ?, ?)", merchantId, categoryId, spuName, p, p);
+        long skuId = db.insert(
+                "INSERT INTO sku (spu_id, merchant_id, sku_code, name, specs, price, status, warn_stock) "
+                        + "VALUES (?, ?, ?, '默认规格', '{}'::jsonb, ?, 'ENABLE', 0)", spuId, merchantId, skuCode, p);
+        db.insert("INSERT INTO inventory (warehouse_id, merchant_id, sku_id, stock, locked_stock, bin_code) VALUES (?, ?, ?, ?, 0, 'A-01')",
+                warehouseId, merchantId, skuId, stock);
+        return skuId;
+    }
+
+    protected UserFixture createUser(String loginName) {
+        long userId = createAccountFast(loginName);
+        long addressId = db.insert(
+                "INSERT INTO user_address (user_id, receiver, phone, province, city, district, detail, is_default) "
+                        + "VALUES (?, '收货人', '13800000000', '测试省', '测试市', '测试区', '测试路 1 号', true)", userId);
+        db.insert("INSERT INTO wallet (owner_type, owner_id, balance, frozen) VALUES ('USER', ?, 500.00, 0)", userId);
+        return new UserFixture(userId, addressId, login(loginName, "User@123456"));
+    }
 }

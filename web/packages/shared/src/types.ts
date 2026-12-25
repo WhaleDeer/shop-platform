@@ -125,6 +125,8 @@ export interface OrderItem {
   refundedAmount: string
   seckillActivityId?: number | null
   reviewed: boolean
+  canAfterSale?: boolean
+  canReview?: boolean
 }
 
 export interface OrderStatusLog {
