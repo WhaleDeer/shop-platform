@@ -29,6 +29,25 @@ const routes: RouteRecordRaw[] = [
       { path: 'merchant/seckills', component: () => import('@/views/merchant/Seckills.vue'), meta: { roles: ['MERCHANT'] } },
       // ERP
       { path: 'erp/dashboard', component: () => import('@/views/erp/Dashboard.vue'), meta: { roles: ['ERP'] } },
+      { path: 'erp/inventory', component: () => import('@/views/erp/Inventory.vue'), meta: { roles: ['ERP'] } },
+      { path: 'erp/movements', component: () => import('@/views/erp/Movements.vue'), meta: { roles: ['ERP'] } },
+      {
+        path: 'erp/inbound',
+        component: () => import('@/views/erp/Movements.vue'),
+        meta: { roles: ['ERP'], types: ['PURCHASE_IN', 'OTHER_IN', 'RETURN_IN'], defaultType: 'PURCHASE_IN' }
+      },
+      {
+        path: 'erp/outbound',
+        component: () => import('@/views/erp/Movements.vue'),
+        meta: { roles: ['ERP'], types: ['SALE_OUT', 'OTHER_OUT'], defaultType: 'SALE_OUT' }
+      },
+      { path: 'erp/stocktake', component: () => import('@/views/erp/Stocktakes.vue'), meta: { roles: ['ERP'] } },
+      { path: 'erp/purchase', component: () => import('@/views/erp/Purchases.vue'), meta: { roles: ['ERP'] } },
+      { path: 'erp/suppliers', component: () => import('@/views/erp/Suppliers.vue'), meta: { roles: ['ERP'] } },
+      { path: 'erp/warehouses', component: () => import('@/views/erp/Warehouses.vue'), meta: { roles: ['ERP'] } },
+      { path: 'erp/shipments', component: () => import('@/views/erp/Shipments.vue'), meta: { roles: ['ERP'] } },
+      // 财务（OWNER 或 ERP FINANCE）
+      { path: 'finance/reports', component: () => import('@/views/finance/Reports.vue'), meta: { roles: ['MERCHANT', 'ERP'], finance: true } },
       // 平台管理
       { path: 'platform/dashboard', component: () => import('@/views/platform/Dashboard.vue'), meta: { roles: ['ADMIN'] } },
       { path: 'platform/users', component: () => import('@/views/platform/Users.vue'), meta: { roles: ['ADMIN'] } },

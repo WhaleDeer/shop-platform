@@ -59,10 +59,28 @@ const menus = computed<MenuItem[]>(() => {
     if (auth.staff?.staffRole === 'OWNER') {
       items.push({ path: '/merchant/staff', label: '员工管理' })
     }
+    if (auth.canFinance) {
+      items.push({ path: '/finance/reports', label: '财务报表' })
+    }
     return items
   }
   if (auth.role === 'ERP') {
-    return [{ path: '/erp/dashboard', label: '工作台' }]
+    const items: MenuItem[] = [
+      { path: '/erp/dashboard', label: '工作台' },
+      { path: '/erp/inventory', label: '库存管理' },
+      { path: '/erp/movements', label: '库存流水' },
+      { path: '/erp/inbound', label: '入库记录' },
+      { path: '/erp/outbound', label: '出库记录' },
+      { path: '/erp/stocktake', label: '库存盘点' },
+      { path: '/erp/purchase', label: '采购管理' },
+      { path: '/erp/suppliers', label: '供应商' },
+      { path: '/erp/warehouses', label: '仓库管理' },
+      { path: '/erp/shipments', label: '发货管理' }
+    ]
+    if (auth.canFinance) {
+      items.push({ path: '/finance/reports', label: '财务报表' })
+    }
+    return items
   }
   return []
 })
