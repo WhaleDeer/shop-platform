@@ -1,0 +1,140 @@
+<template>
+  <el-container class="layout">
+    <el-aside width="210px" class="aside">
+      <div class="brand">鲸鹿商城</div>
+      <div class="role-tag">{{ roleLabel }}</div>
+      <el-menu :default-active="route.path" router background-color="#1e293b" text-color="#cbd5e1" active-text-color="#ffffff">
+        <el-menu-item v-for="item in menus" :key="item.path" :index="item.path">{{ item.label }}</el-menu-item>
+      </el-menu>
+    </el-aside>
+    <el-container>
+      <el-header class="header">
+        <div class="header-title">{{ currentTitle }}</div>
+        <div class="header-right">
+          <span class="user-name">{{ auth.profile?.nickname }}（{{ auth.profile?.loginName }}）</span>
+          <el-button size="small" @click="logout">退出登录</el-button>
+        </div>
+      </el-header>
+      <el-main class="main">
+        <router-view />
+      </el-main>
+    </el-container>
+  </el-container>
+</template>
+
+<script setup lang="ts">
+import { computed } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+
+const route = useRoute()
+const router = useRouter()
+const auth = useAuthStore()
+
+interface MenuItem {
+  path: string
+  label: string
+}
+
+const menus = computed<MenuItem[]>(() => {
+  if (auth.role === 'ADMIN') {
+    return [
+      { path: '/platform/dashboard', label: '平台概览' },
+      { path: '/platform/users', label: '用户管理' },
+      { path: '/platform/merchants', label: '商家管理' },
+      { path: '/platform/categories', label: '类目管理' }
+    ]
+  }
+  if (auth.role === 'MERCHANT') {
+    const items: MenuItem[] = [
+      { path: '/merchant/dashboard', label: '工作台' },
+      { path: '/merchant/shop', label: '店铺设置' },
+      { path: '/merchant/products', label: '商品管理' }
+    ]
+    if (auth.staff?.staffRole === 'OWNER') {
+      items.push({ path: '/merchant/staff', label: '员工管理' })
+    }
+    return items
+  }
+  if (auth.role === 'ERP') {
+    return [{ path: '/erp/dashboard', label: '工作台' }]
+  }
+  return []
+})
+
+const roleLabel = computed(() => {
+  if (auth.role === 'ADMIN') {
+    return auth.isSuper ? '平台超级管理员' : '平台管理员'
+  }
+  if (auth.role === 'MERCHANT') {
+    return `${auth.staff?.merchantName ?? '商家'} · ${auth.staff?.staffRole === 'OWNER' ? '店主' : '运营'}`
+  }
+  if (auth.role === 'ERP') {
+    return `${auth.staff?.merchantName ?? '商家'} · ERP`
+  }
+  return ''
+})
+
+const currentTitle = computed(() => menus.value.find((m) => m.path === route.path)?.label ?? '管理后台')
+
+async function logout() {
+  await auth.logout()
+  await router.replace('/login')
+}
+</script>
+
+<style scoped>
+.layout {
+  height: 100vh;
+}
+
+.aside {
+  background: #1e293b;
+  color: #fff;
+  overflow-y: auto;
+}
+
+.brand {
+  font-size: 20px;
+  font-weight: 700;
+  padding: 18px 16px 6px;
+}
+
+.role-tag {
+  padding: 0 16px 12px;
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.aside :deep(.el-menu) {
+  border-right: none;
+}
+
+.header {
+  background: #fff;
+  border-bottom: 1px solid var(--color-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.header-title {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.user-name {
+  color: var(--color-muted);
+}
+
+.main {
+  padding: 16px;
+  overflow-y: auto;
+}
+</style>

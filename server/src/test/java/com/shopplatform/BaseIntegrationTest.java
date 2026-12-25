@@ -27,7 +27,7 @@ public abstract class BaseIntegrationTest {
             "account", "merchant", "merchant_staff", "user_address", "user_favorite", "wallet", "wallet_transaction",
             "category", "spu", "sku", "inventory", "warehouse", "stock_movement", "supplier", "purchase_order",
             "purchase_order_item", "stocktake", "stocktake_item", "cart_item", "trade_order", "trade_order_item",
-            "trade_order_log", "shipment", "product_review", "coupon", "user_coupon", "promotion", "seckill_activity",
+            "trade_order_log", "shipment", "product_review", "coupon", "user_coupon", "promotion", "seckill_activity", "after_sale",
             "payment", "refund", "recharge", "sim_channel_trade", "sim_channel_notify", "merchant_ledger",
             "settlement", "withdrawal", "reconciliation_batch", "reconciliation_item", "audit_log"
     );

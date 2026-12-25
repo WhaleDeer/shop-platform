@@ -1,0 +1,11 @@
+{
+  "name": "shop-web",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "dev:user": "pnpm --filter web-user dev",
+    "dev:admin": "pnpm --filter web-admin dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r exec vue-tsc --noEmit"
+  }
+}

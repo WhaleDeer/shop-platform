@@ -78,6 +78,18 @@ class AuthRbacTest extends BaseIntegrationTest {
     }
 
     @Test
+    void userTokenCannotAccessAdminEndpoints() {
+        createAccount("normaluser", "User@123456", null);
+        String userToken = login("normaluser", "User@123456");
+        ResponseEntity<Map> forbidden = get("/api/admin/users", userToken);
+        assertEquals(403, forbidden.getStatusCode().value());
+        assertEquals("FORBIDDEN", errorCode(forbidden));
+        String admin = adminToken();
+        assertEquals(200, get("/api/admin/users", admin).getStatusCode().value());
+        assertEquals(401, get("/api/admin/users", null).getStatusCode().value());
+    }
+
+    @Test
     void updateProfileAndChangePassword() {
         long id = createAccount("profileuser", "User@123456", null);
         String token = login("profileuser", "User@123456");
