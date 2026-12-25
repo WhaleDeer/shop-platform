@@ -24,13 +24,18 @@ const routes: RouteRecordRaw[] = [
       { path: 'merchant/products', component: () => import('@/views/merchant/Products.vue'), meta: { roles: ['MERCHANT'] } },
       { path: 'merchant/products/new', component: () => import('@/views/merchant/ProductEdit.vue'), meta: { roles: ['MERCHANT'] } },
       { path: 'merchant/products/:id', component: () => import('@/views/merchant/ProductEdit.vue'), meta: { roles: ['MERCHANT'] } },
+      { path: 'merchant/coupons', component: () => import('@/views/merchant/Coupons.vue'), meta: { roles: ['MERCHANT'] } },
+      { path: 'merchant/promotions', component: () => import('@/views/merchant/Promotions.vue'), meta: { roles: ['MERCHANT'] } },
+      { path: 'merchant/seckills', component: () => import('@/views/merchant/Seckills.vue'), meta: { roles: ['MERCHANT'] } },
       // ERP
       { path: 'erp/dashboard', component: () => import('@/views/erp/Dashboard.vue'), meta: { roles: ['ERP'] } },
       // 平台管理
       { path: 'platform/dashboard', component: () => import('@/views/platform/Dashboard.vue'), meta: { roles: ['ADMIN'] } },
       { path: 'platform/users', component: () => import('@/views/platform/Users.vue'), meta: { roles: ['ADMIN'] } },
       { path: 'platform/merchants', component: () => import('@/views/platform/Merchants.vue'), meta: { roles: ['ADMIN'] } },
-      { path: 'platform/categories', component: () => import('@/views/platform/Categories.vue'), meta: { roles: ['ADMIN'] } }
+      { path: 'platform/categories', component: () => import('@/views/platform/Categories.vue'), meta: { roles: ['ADMIN'] } },
+      { path: 'platform/coupons', component: () => import('@/views/platform/Coupons.vue'), meta: { roles: ['ADMIN'] } },
+      { path: 'platform/seckills', component: () => import('@/views/platform/Seckills.vue'), meta: { roles: ['ADMIN'] } }
     ]
   },
   { path: '/:pathMatch(.*)*', redirect: '/' }

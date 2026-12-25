@@ -1,0 +1,168 @@
+<template>
+  <div class="page-card">
+    <div class="toolbar">
+      <el-button type="primary" @click="openCreate">新建优惠券</el-button>
+    </div>
+    <el-table :data="list" v-loading="loading" border>
+      <el-table-column prop="id" label="ID" width="70" />
+      <el-table-column prop="name" label="名称" min-width="140" />
+      <el-table-column label="类型" width="100">
+        <template #default="{ row }">{{ COUPON_TYPE[row.type] ?? row.type }}</template>
+      </el-table-column>
+      <el-table-column label="门槛" width="100">
+        <template #default="{ row }"><span class="money">{{ formatMoney(row.thresholdAmount) }}</span></template>
+      </el-table-column>
+      <el-table-column label="优惠" width="140">
+        <template #default="{ row }">
+          <span v-if="row.type === 'FIXED'" class="money">减 {{ formatMoney(row.discountAmount) }}</span>
+          <span v-else>打 {{ Number(row.discountRate) * 10 }} 折<template v-if="row.maxDiscountAmount">（封顶 {{ formatMoney(row.maxDiscountAmount) }}）</template></span>
+        </template>
+      </el-table-column>
+      <el-table-column label="发行/领取/使用" width="150">
+        <template #default="{ row }">{{ row.totalCount }} / {{ row.issuedCount }} / {{ row.usedCount }}</template>
+      </el-table-column>
+      <el-table-column prop="perUserLimit" label="每人限领" width="90" />
+      <el-table-column label="有效期" width="230">
+        <template #default="{ row }">{{ formatTime(row.startTime) }} ~ {{ formatTime(row.endTime) }}</template>
+      </el-table-column>
+      <el-table-column label="状态" width="90">
+        <template #default="{ row }">
+          <el-tag :type="row.status === 'ACTIVE' ? 'success' : 'info'">{{ row.status === 'ACTIVE' ? '发放中' : '已停止' }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="操作" width="100">
+        <template #default="{ row }">
+          <el-button v-if="row.status === 'ACTIVE'" size="small" type="danger" @click="stop(row)">停止</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+
+    <el-dialog v-model="dialogVisible" title="新建优惠券" width="480px">
+      <el-form :model="form" label-width="100px">
+        <el-form-item label="名称"><el-input v-model="form.name" /></el-form-item>
+        <el-form-item label="类型">
+          <el-select v-model="form.type" style="width: 100%">
+            <el-option label="满减券" value="FIXED" />
+            <el-option label="折扣券" value="DISCOUNT" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="门槛金额"><el-input v-model="form.thresholdAmount" placeholder="0 表示无门槛" /></el-form-item>
+        <el-form-item v-if="form.type === 'FIXED'" label="面额"><el-input v-model="form.discountAmount" /></el-form-item>
+        <template v-else>
+          <el-form-item label="折扣率"><el-input v-model="form.discountRate" placeholder="0.90 表示 9 折" /></el-form-item>
+          <el-form-item label="最高优惠"><el-input v-model="form.maxDiscountAmount" placeholder="留空不封顶" /></el-form-item>
+        </template>
+        <el-form-item label="发行数量"><el-input-number v-model="form.totalCount" :min="1" /></el-form-item>
+        <el-form-item label="每人限领"><el-input-number v-model="form.perUserLimit" :min="1" /></el-form-item>
+        <el-form-item label="开始时间"><el-date-picker v-model="form.startTime" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss+08:00" style="width: 100%" /></el-form-item>
+        <el-form-item label="结束时间"><el-date-picker v-model="form.endTime" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss+08:00" style="width: 100%" /></el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="dialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="saving" @click="create">创建</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { onMounted, reactive, ref } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { ApiError, COUPON_TYPE, formatMoney, formatTime } from '@shop/shared'
+import { http } from '@/api/http'
+
+interface CouponRow {
+  id: number
+  name: string
+  type: string
+  thresholdAmount: string
+  discountAmount: string | null
+  discountRate: string | null
+  maxDiscountAmount: string | null
+  totalCount: number
+  issuedCount: number
+  usedCount: number
+  perUserLimit: number
+  startTime: string
+  endTime: string
+  status: string
+}
+
+const list = ref<CouponRow[]>([])
+const loading = ref(false)
+const saving = ref(false)
+const dialogVisible = ref(false)
+const form = reactive({
+  name: '',
+  type: 'FIXED',
+  thresholdAmount: '0',
+  discountAmount: '',
+  discountRate: '',
+  maxDiscountAmount: '',
+  totalCount: 100,
+  perUserLimit: 1,
+  startTime: '',
+  endTime: ''
+})
+
+async function load() {
+  loading.value = true
+  try {
+    list.value = await http.get<CouponRow[]>('/merchant/coupons')
+  } catch (e) {
+    ElMessage.error(e instanceof ApiError ? e.message : '加载失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+function openCreate() {
+  Object.assign(form, {
+    name: '', type: 'FIXED', thresholdAmount: '0', discountAmount: '', discountRate: '',
+    maxDiscountAmount: '', totalCount: 100, perUserLimit: 1, startTime: '', endTime: ''
+  })
+  dialogVisible.value = true
+}
+
+async function create() {
+  saving.value = true
+  try {
+    await http.post('/merchant/coupons', {
+      name: form.name,
+      type: form.type,
+      thresholdAmount: form.thresholdAmount,
+      discountAmount: form.type === 'FIXED' ? form.discountAmount : null,
+      discountRate: form.type === 'DISCOUNT' ? form.discountRate : null,
+      maxDiscountAmount: form.type === 'DISCOUNT' && form.maxDiscountAmount ? form.maxDiscountAmount : null,
+      totalCount: form.totalCount,
+      perUserLimit: form.perUserLimit,
+      startTime: form.startTime,
+      endTime: form.endTime
+    })
+    ElMessage.success('已创建')
+    dialogVisible.value = false
+    await load()
+  } catch (e) {
+    ElMessage.error(e instanceof ApiError ? e.message : '创建失败')
+  } finally {
+    saving.value = false
+  }
+}
+
+async function stop(row: CouponRow) {
+  try {
+    await ElMessageBox.confirm(`确认停止「${row.name}」？`, '提示', { type: 'warning' })
+  } catch {
+    return
+  }
+  try {
+    await http.post(`/merchant/coupons/${row.id}/stop`)
+    ElMessage.success('已停止')
+    await load()
+  } catch (e) {
+    ElMessage.error(e instanceof ApiError ? e.message : '操作失败')
+  }
+}
+
+onMounted(load)
+</script>

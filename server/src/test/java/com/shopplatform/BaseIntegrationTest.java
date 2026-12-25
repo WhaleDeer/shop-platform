@@ -98,6 +98,19 @@ public abstract class BaseIntegrationTest {
                 loginName, passwordEncoder.encode(password), loginName, adminLevel);
     }
 
+    private String cachedUserHash;
+
+    /**
+     * 批量测试账号：复用同一 BCrypt 哈希（密码 User@123456），避免大量账号编码耗时。
+     */
+    protected long createAccountFast(String loginName) {
+        if (cachedUserHash == null) {
+            cachedUserHash = passwordEncoder.encode("User@123456");
+        }
+        return db.insert("INSERT INTO account (login_name, password_hash, nickname, status) VALUES (?, ?, ?, 'ACTIVE')",
+                loginName, cachedUserHash, loginName);
+    }
+
     protected String login(String loginName, String password) {
         ResponseEntity<Map> resp = post("/api/auth/login", Map.of("loginName", loginName, "password", password), null);
         if (resp.getStatusCode().value() != 200) {

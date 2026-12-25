@@ -42,14 +42,19 @@ const menus = computed<MenuItem[]>(() => {
       { path: '/platform/dashboard', label: '平台概览' },
       { path: '/platform/users', label: '用户管理' },
       { path: '/platform/merchants', label: '商家管理' },
-      { path: '/platform/categories', label: '类目管理' }
+      { path: '/platform/categories', label: '类目管理' },
+      { path: '/platform/coupons', label: '平台券' },
+      { path: '/platform/seckills', label: '秒杀审核' }
     ]
   }
   if (auth.role === 'MERCHANT') {
     const items: MenuItem[] = [
       { path: '/merchant/dashboard', label: '工作台' },
       { path: '/merchant/shop', label: '店铺设置' },
-      { path: '/merchant/products', label: '商品管理' }
+      { path: '/merchant/products', label: '商品管理' },
+      { path: '/merchant/coupons', label: '优惠券' },
+      { path: '/merchant/promotions', label: '满减活动' },
+      { path: '/merchant/seckills', label: '秒杀活动' }
     ]
     if (auth.staff?.staffRole === 'OWNER') {
       items.push({ path: '/merchant/staff', label: '员工管理' })
