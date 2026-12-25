@@ -1,0 +1,21 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5433/shop_test
+    username: shop
+    password: shop_dev_pw
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      password: shop_dev_pw
+
+app:
+  demo-seed: false
+  upload-dir: ./target/test-uploads
+  base-url: http://localhost:8080
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
