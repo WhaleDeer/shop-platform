@@ -29,15 +29,19 @@ public class AutoCompleteJob {
         if (!jobLock.tryLock("job:auto-complete", 50)) {
             return;
         }
-        int days = config.getInt("auto_complete_days", 7);
-        List<Map<String, Object>> orders = db.rows(
-                "SELECT id FROM trade_order WHERE status = 'SHIPPED' AND ship_time < now() - (? * interval '1 day') ORDER BY id LIMIT 100", days);
-        for (Map<String, Object> order : orders) {
-            try {
-                orderService.autoComplete(((Number) order.get("id")).longValue());
-            } catch (Exception ignored) {
-                // 单个订单失败不影响其他订单
+        try {
+            int days = config.getInt("auto_complete_days", 7);
+            List<Map<String, Object>> orders = db.rows(
+                    "SELECT id FROM trade_order WHERE status = 'SHIPPED' AND ship_time < now() - (? * interval '1 day') ORDER BY id LIMIT 100", days);
+            for (Map<String, Object> order : orders) {
+                try {
+                    orderService.autoComplete(((Number) order.get("id")).longValue());
+                } catch (Exception ignored) {
+                    // 单个订单失败不影响其他订单
+                }
             }
+        } finally {
+            jobLock.unlock("job:auto-complete");
         }
     }
 }

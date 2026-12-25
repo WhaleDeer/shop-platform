@@ -20,7 +20,9 @@ const routes: RouteRecordRaw[] = [
       { path: 'cart', component: () => import('@/views/Cart.vue') },
       { path: 'checkout', component: () => import('@/views/Checkout.vue'), meta: { auth: true } },
       { path: 'orders', component: () => import('@/views/Orders.vue'), meta: { auth: true } },
-      { path: 'orders/:orderNo', component: () => import('@/views/OrderDetail.vue'), meta: { auth: true } }
+      { path: 'orders/:orderNo', component: () => import('@/views/OrderDetail.vue'), meta: { auth: true } },
+      { path: 'pay/:orderNo', component: () => import('@/views/Pay.vue'), meta: { auth: true } },
+      { path: 'wallet', component: () => import('@/views/Wallet.vue'), meta: { auth: true } }
     ]
   },
   { path: '/:pathMatch(.*)*', redirect: '/' }

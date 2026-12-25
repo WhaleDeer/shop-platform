@@ -6,7 +6,7 @@ import org.springframework.stereotype.Component;
 import java.time.Duration;
 
 /**
- * 定时任务分布式锁：Redis SET NX EX，单实例下等同顺序执行。
+ * 定时任务分布式锁：Redis SET NX EX，执行结束后释放。
  */
 @Component
 public class JobLock {
@@ -20,5 +20,9 @@ public class JobLock {
     public boolean tryLock(String key, long ttlSeconds) {
         Boolean ok = redis.opsForValue().setIfAbsent(key, "1", Duration.ofSeconds(ttlSeconds));
         return Boolean.TRUE.equals(ok);
+    }
+
+    public void unlock(String key) {
+        redis.delete(key);
     }
 }

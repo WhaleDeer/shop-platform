@@ -29,16 +29,20 @@ public class OrderTimeoutJob {
         if (!jobLock.tryLock("job:order-timeout", 50)) {
             return;
         }
-        int timeoutMinutes = config.getInt("order_timeout_minutes", 30);
-        List<Map<String, Object>> orders = db.rows(
-                "SELECT id FROM trade_order WHERE status = 'PENDING_PAY' AND created_at < now() - (? * interval '1 minute') "
-                        + "ORDER BY id LIMIT 100", timeoutMinutes);
-        for (Map<String, Object> order : orders) {
-            try {
-                orderService.cancelTimeout(((Number) order.get("id")).longValue());
-            } catch (Exception ignored) {
-                // 单个订单失败不影响其他订单
+        try {
+            int timeoutMinutes = config.getInt("order_timeout_minutes", 30);
+            List<Map<String, Object>> orders = db.rows(
+                    "SELECT id FROM trade_order WHERE status = 'PENDING_PAY' AND created_at < now() - (? * interval '1 minute') "
+                            + "ORDER BY id LIMIT 100", timeoutMinutes);
+            for (Map<String, Object> order : orders) {
+                try {
+                    orderService.cancelTimeout(((Number) order.get("id")).longValue());
+                } catch (Exception ignored) {
+                    // 单个订单失败不影响其他订单
+                }
             }
+        } finally {
+            jobLock.unlock("job:order-timeout");
         }
     }
 }

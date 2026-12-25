@@ -247,7 +247,7 @@ async function submitSeckill() {
     })
     seckillVisible.value = false
     ElMessage.success('抢购成功，请尽快支付')
-    await router.push(`/orders/${data.orderNo}`)
+    await router.push(`/pay/${data.orderNo}`)
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '抢购失败')
   } finally {

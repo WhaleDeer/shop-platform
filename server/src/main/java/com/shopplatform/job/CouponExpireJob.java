@@ -20,6 +20,10 @@ public class CouponExpireJob {
         if (!jobLock.tryLock("job:coupon-expire", 50)) {
             return;
         }
-        db.update("UPDATE user_coupon SET status = 'EXPIRED', updated_at = now() WHERE status = 'UNUSED' AND expire_at < now()");
+        try {
+            db.update("UPDATE user_coupon SET status = 'EXPIRED', updated_at = now() WHERE status = 'UNUSED' AND expire_at < now()");
+        } finally {
+            jobLock.unlock("job:coupon-expire");
+        }
     }
 }
