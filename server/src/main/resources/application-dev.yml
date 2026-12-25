@@ -11,6 +11,7 @@ spring:
 
 app:
   demo-seed: true
+  expose-dev-code: true
   upload-dir: ./uploads
   base-url: http://localhost:8080
 

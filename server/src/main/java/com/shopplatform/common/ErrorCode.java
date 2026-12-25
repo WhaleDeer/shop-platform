@@ -22,6 +22,7 @@ public enum ErrorCode {
     WITHDRAW_BALANCE_INSUFFICIENT(409, "可提现余额不足"),
     STOCKTAKE_INCOMPLETE(422, "盘点单存在未录入实盘数量的商品"),
     NO_DEFAULT_WAREHOUSE(409, "商家未设置默认仓库"),
+    SMS_TOO_FREQUENT(429, "验证码发送过于频繁"),
     LOGIN_LOCKED(429, "登录失败次数过多，请稍后再试"),
     INTERNAL_ERROR(500, "系统内部错误");
 

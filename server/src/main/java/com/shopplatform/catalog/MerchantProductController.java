@@ -1,0 +1,239 @@
+package com.shopplatform.catalog;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.shopplatform.common.ApiResponse;
+import com.shopplatform.common.Audit;
+import com.shopplatform.common.BizException;
+import com.shopplatform.common.Db;
+import com.shopplatform.common.ErrorCode;
+import com.shopplatform.common.PageResult;
+import com.shopplatform.security.AuthContext;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/merchant")
+public class MerchantProductController {
+
+    private final Db db;
+    private final CategoryService categoryService;
+    private final ObjectMapper objectMapper;
+
+    public MerchantProductController(Db db, CategoryService categoryService, ObjectMapper objectMapper) {
+        this.db = db;
+        this.categoryService = categoryService;
+        this.objectMapper = objectMapper;
+    }
+
+    public record SkuReq(Long id, @NotBlank String skuCode, @NotBlank String name, Object specs,
+                         @NotNull @DecimalMin("0.01") BigDecimal price, String imageUrl, Integer warnStock, String status) {
+    }
+
+    public record ProductReq(@NotNull Long categoryId, @NotBlank String name, String subtitle, String mainImage,
+                             Object images, String description, Object attrs, Object specDef, List<SkuReq> skus) {
+    }
+
+    public record SkuStatusReq(@NotBlank String status) {
+    }
+
+    private String json(Object value) {
+        if (value == null) {
+            return null;
+        }
+        try {
+            return objectMapper.writeValueAsString(value);
+        } catch (Exception e) {
+            throw new BizException(ErrorCode.VALIDATION_ERROR, "JSON 字段格式错误");
+        }
+    }
+
+    @GetMapping("/products")
+    public ApiResponse<PageResult<Map<String, Object>>> list(@RequestParam(required = false) String keyword,
+                                                             @RequestParam(required = false) String status,
+                                                             @RequestParam(defaultValue = "1") int page,
+                                                             @RequestParam(defaultValue = "10") int pageSize) {
+        Long merchantId = AuthContext.requireStaff("MERCHANT");
+        StringBuilder where = new StringBuilder(" FROM spu s LEFT JOIN category c ON c.id = s.category_id WHERE s.merchant_id = ? ");
+        StringBuilder args = new StringBuilder();
+        Object[] baseArgs;
+        java.util.List<Object> params = new java.util.ArrayList<>();
+        params.add(merchantId);
+        if (keyword != null && !keyword.isBlank()) {
+            where.append(" AND (s.name ILIKE ? OR s.subtitle ILIKE ?) ");
+            params.add("%" + keyword.trim() + "%");
+            params.add("%" + keyword.trim() + "%");
+        }
+        if (status != null && !status.isBlank()) {
+            where.append(" AND s.status = ? ");
+            params.add(status);
+        }
+        Object[] arr = params.toArray();
+        long total = db.count("SELECT count(*) " + where, arr);
+        int p = Math.max(1, page);
+        int ps = Math.min(100, Math.max(1, pageSize));
+        Object[] full = new Object[arr.length + 2];
+        System.arraycopy(arr, 0, full, 0, arr.length);
+        full[arr.length] = ps;
+        full[arr.length + 1] = (long) (p - 1) * ps;
+        List<Map<String, Object>> list = db.rows(
+                "SELECT s.id, s.merchant_id, s.category_id, s.name, s.subtitle, s.main_image, s.status, s.sales_count, s.min_price, s.max_price, s.created_at, "
+                        + "c.name AS category_name, "
+                        + "(SELECT count(*) FROM sku k WHERE k.spu_id = s.id) AS sku_count, "
+                        + "(SELECT coalesce(sum(i.stock - i.locked_stock), 0) FROM sku k JOIN inventory i ON i.sku_id = k.id WHERE k.spu_id = s.id) AS total_stock "
+                        + where + " ORDER BY s.id DESC LIMIT ? OFFSET ?", full);
+        return ApiResponse.ok(PageResult.of(list, total, p, ps));
+    }
+
+    @GetMapping("/products/{id}")
+    public ApiResponse<Map<String, Object>> detail(@PathVariable Long id) {
+        Long merchantId = AuthContext.requireStaff("MERCHANT");
+        Map<String, Object> spu = db.row("SELECT s.*, c.name AS category_name FROM spu s LEFT JOIN category c ON c.id = s.category_id WHERE s.id = ? AND s.merchant_id = ?", id, merchantId);
+        if (spu == null) {
+            throw new BizException(ErrorCode.NOT_FOUND, "商品不存在");
+        }
+        spu.put("skus", db.rows(
+                "SELECT k.*, (SELECT coalesce(sum(i.stock - i.locked_stock), 0) FROM inventory i WHERE i.sku_id = k.id) AS available_stock "
+                        + "FROM sku k WHERE k.spu_id = ? ORDER BY k.id", id));
+        return ApiResponse.ok(spu);
+    }
+
+    @PostMapping("/products")
+    @Audit(module = "product", action = "create")
+    public ApiResponse<Map<String, Object>> create(@Valid @RequestBody ProductReq req) {
+        Long merchantId = AuthContext.requireStaff("MERCHANT");
+        categoryService.validateCategoryForProduct(req.categoryId());
+        if (req.skus() == null || req.skus().isEmpty()) {
+            throw new BizException(ErrorCode.VALIDATION_ERROR, "至少需要一个 SKU");
+        }
+        long spuId = db.insert(
+                "INSERT INTO spu (merchant_id, category_id, name, subtitle, main_image, images, description, attrs, spec_def, status) "
+                        + "VALUES (?, ?, ?, ?, ?, ?::jsonb, ?, ?::jsonb, ?::jsonb, 'DRAFT')",
+                merchantId, req.categoryId(), req.name().trim(), req.subtitle(), req.mainImage(),
+                req.images() == null ? "[]" : json(req.images()), req.description(),
+                req.attrs() == null ? "{}" : json(req.attrs()), req.specDef() == null ? "[]" : json(req.specDef()));
+        insertSkus(spuId, merchantId, req.skus());
+        recalcPrice(spuId);
+        return ApiResponse.ok(db.row("SELECT * FROM spu WHERE id = ?", spuId));
+    }
+
+    @PutMapping("/products/{id}")
+    @Audit(module = "product", action = "update")
+    public ApiResponse<Map<String, Object>> update(@PathVariable Long id, @Valid @RequestBody ProductReq req) {
+        Long merchantId = AuthContext.requireStaff("MERCHANT");
+        Map<String, Object> spu = db.row("SELECT id FROM spu WHERE id = ? AND merchant_id = ?", id, merchantId);
+        if (spu == null) {
+            throw new BizException(ErrorCode.NOT_FOUND, "商品不存在");
+        }
+        categoryService.validateCategoryForProduct(req.categoryId());
+        db.update("UPDATE spu SET category_id = ?, name = ?, subtitle = ?, main_image = ?, images = ?::jsonb, description = ?, attrs = ?::jsonb, spec_def = ?::jsonb, updated_at = now() WHERE id = ?",
+                req.categoryId(), req.name().trim(), req.subtitle(), req.mainImage(),
+                req.images() == null ? "[]" : json(req.images()), req.description(),
+                req.attrs() == null ? "{}" : json(req.attrs()), req.specDef() == null ? "[]" : json(req.specDef()), id);
+        if (req.skus() != null) {
+            for (SkuReq s : req.skus()) {
+                if (s.id() != null) {
+                    int updated = db.update("UPDATE sku SET sku_code = ?, name = ?, specs = ?::jsonb, price = ?, image_url = ?, warn_stock = ?, updated_at = now() "
+                                    + "WHERE id = ? AND spu_id = ? AND merchant_id = ?",
+                            s.skuCode().trim(), s.name().trim(), s.specs() == null ? "{}" : json(s.specs()), s.price(),
+                            s.imageUrl(), s.warnStock() == null ? 0 : s.warnStock(), s.id(), id, merchantId);
+                    if (updated == 0) {
+                        throw new BizException(ErrorCode.NOT_FOUND, "SKU 不存在");
+                    }
+                }
+            }
+            for (SkuReq s : req.skus()) {
+                if (s.id() == null) {
+                    insertSkus(id, merchantId, List.of(s));
+                }
+            }
+            recalcPrice(id);
+        }
+        return ApiResponse.ok(db.row("SELECT * FROM spu WHERE id = ?", id));
+    }
+
+    @PostMapping("/products/{id}/publish")
+    @Audit(module = "product", action = "publish")
+    public ApiResponse<Void> publish(@PathVariable Long id) {
+        Long merchantId = AuthContext.requireStaff("MERCHANT");
+        Map<String, Object> spu = db.row("SELECT s.id, s.category_id, s.status, m.status AS merchant_status, c.level AS category_level "
+                + "FROM spu s JOIN merchant m ON m.id = s.merchant_id LEFT JOIN category c ON c.id = s.category_id "
+                + "WHERE s.id = ? AND s.merchant_id = ?", id, merchantId);
+        if (spu == null) {
+            throw new BizException(ErrorCode.NOT_FOUND, "商品不存在");
+        }
+        if (!"APPROVED".equals(spu.get("merchantStatus"))) {
+            throw new BizException(ErrorCode.MERCHANT_STATUS_INVALID, "商家未通过审核或已被冻结，不能上架商品");
+        }
+        if (spu.get("categoryLevel") == null || ((Number) spu.get("categoryLevel")).intValue() != 2) {
+            throw new BizException(ErrorCode.VALIDATION_ERROR, "商品类目必须为二级类目");
+        }
+        long validSku = db.count("SELECT count(*) FROM sku WHERE spu_id = ? AND status = 'ENABLE' AND price > 0", id);
+        if (validSku == 0) {
+            throw new BizException(ErrorCode.VALIDATION_ERROR, "至少需要一个启用且价格大于 0 的 SKU");
+        }
+        db.update("UPDATE spu SET status = 'ON_SALE', updated_at = now() WHERE id = ?", id);
+        return ApiResponse.ok();
+    }
+
+    @PostMapping("/products/{id}/off-sale")
+    @Audit(module = "product", action = "off-sale")
+    public ApiResponse<Void> offSale(@PathVariable Long id) {
+        Long merchantId = AuthContext.requireStaff("MERCHANT");
+        int updated = db.update("UPDATE spu SET status = 'OFF_SALE', updated_at = now() WHERE id = ? AND merchant_id = ?", id, merchantId);
+        if (updated == 0) {
+            throw new BizException(ErrorCode.NOT_FOUND, "商品不存在");
+        }
+        return ApiResponse.ok();
+    }
+
+    @PutMapping("/skus/{id}/status")
+    @Audit(module = "product", action = "sku-status")
+    public ApiResponse<Void> skuStatus(@PathVariable Long id, @Valid @RequestBody SkuStatusReq req) {
+        Long merchantId = AuthContext.requireStaff("MERCHANT");
+        if (!"ENABLE".equals(req.status()) && !"DISABLE".equals(req.status())) {
+            throw new BizException(ErrorCode.VALIDATION_ERROR, "状态无效");
+        }
+        Map<String, Object> sku = db.row("SELECT id, spu_id FROM sku WHERE id = ? AND merchant_id = ?", id, merchantId);
+        if (sku == null) {
+            throw new BizException(ErrorCode.NOT_FOUND, "SKU 不存在");
+        }
+        db.update("UPDATE sku SET status = ?, updated_at = now() WHERE id = ?", req.status(), id);
+        recalcPrice(((Number) sku.get("spuId")).longValue());
+        return ApiResponse.ok();
+    }
+
+    private void insertSkus(long spuId, long merchantId, List<SkuReq> skus) {
+        for (SkuReq s : skus) {
+            long exists = db.count("SELECT count(*) FROM sku WHERE sku_code = ?", s.skuCode().trim());
+            if (exists > 0) {
+                throw new BizException(ErrorCode.CONFLICT, "SKU 编码已存在: " + s.skuCode());
+            }
+            db.insert("INSERT INTO sku (spu_id, merchant_id, sku_code, name, specs, price, status, image_url, warn_stock) "
+                            + "VALUES (?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?)",
+                    spuId, merchantId, s.skuCode().trim(), s.name().trim(),
+                    s.specs() == null ? "{}" : json(s.specs()), s.price(),
+                    s.status() != null && !s.status().isBlank() ? s.status() : "ENABLE",
+                    s.imageUrl(), s.warnStock() == null ? 0 : s.warnStock());
+        }
+    }
+
+    private void recalcPrice(long spuId) {
+        Map<String, Object> agg = db.row("SELECT min(price) AS min_price, max(price) AS max_price FROM sku WHERE spu_id = ? AND status = 'ENABLE'", spuId);
+        db.update("UPDATE spu SET min_price = ?, max_price = ?, updated_at = now() WHERE id = ?",
+                agg == null ? null : agg.get("minPrice"), agg == null ? null : agg.get("maxPrice"), spuId);
+    }
+}

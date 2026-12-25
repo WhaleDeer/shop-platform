@@ -11,6 +11,7 @@ spring:
 
 app:
   demo-seed: ${APP_DEMO_SEED:false}
+  expose-dev-code: false
   upload-dir: ${APP_UPLOAD_DIR:/data/uploads}
   base-url: ${APP_BASE_URL:http://server:8080}
 
