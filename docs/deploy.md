@@ -5,6 +5,7 @@
 ## 1. 服务器前置要求
 
 - Linux x86_64（Ubuntu 22.04/24.04 或同类发行版），2C4G 起步，20GB+ 磁盘
+- 若为 2C2G 小内存机器：先添加 2G swap 并持久化，顺序执行 `docker compose build server`、`docker compose build nginx`，Compose 已为后端设置 `JAVA_TOOL_OPTIONS` 内存上限（`-Xmx512m`）
 - 已安装 Docker Engine 24+ 与 Docker Compose v2（`docker compose version` 可用）
 - 域名 A 记录已解析到服务器公网 IP（例如 `shop.example.com`）
 - 安全组/防火墙放行 80、443 端口

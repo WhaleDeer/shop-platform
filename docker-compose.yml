@@ -59,6 +59,7 @@ services:
       APP_BASE_URL: http://server:8080
       APP_UPLOAD_DIR: /data/uploads
       APP_CORS_ORIGINS: ${APP_CORS_ORIGINS:-http://localhost}
+      JAVA_TOOL_OPTIONS: "-Xms256m -Xmx512m -XX:MaxMetaspaceSize=192m"
     volumes:
       - uploads:/data/uploads
     depends_on:
