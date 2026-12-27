@@ -25,6 +25,7 @@ shop-platform/
   deploy/                 Dockerfile、Nginx 配置、deploy.sh、postgres 初始化脚本
   docs/deploy.md          服务器上线步骤（域名、HTTPS、备份、升级）
   docs/UI-SPEC.md         用户端 UI 令牌、共享组件与页面规范
+  docs/FLOWS.md           全业务流程（用户/售后/商家/商品/ERP/财务/平台/定时任务）
   docker-compose.yml      整栈编排
 ```
 

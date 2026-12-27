@@ -7,7 +7,7 @@
   - 业务包：`auth` `user` `merchant` `catalog` `cart` `marketing` `trade` `payment` `erp` `admin` `file` `job`
 - `web/` — pnpm workspace：`packages/shared` + `apps/web-user`（5173，base `/`，京东风 UI：`styles/tokens.css` + `components/`）+ `apps/web-admin`（5174，base `/admin/`）
 - `deploy/` — `server.Dockerfile`、`web.Dockerfile`、`nginx/default.conf`、`deploy.sh`、`postgres/init/`
-- `docs/deploy.md` — 上线步骤；`docs/UI-SPEC.md` — 用户端 UI 令牌/组件/页面规范；`docker-compose.yml` — 整栈编排
+- `docs/deploy.md` — 上线步骤；`docs/UI-SPEC.md` — 用户端 UI 令牌/组件/页面规范；`docs/FLOWS.md` — 全业务流程与状态机；`docker-compose.yml` — 整栈编排
 
 ## 技术栈
 - Java 21（`JAVA_HOME` 指向 JDK 21）、Maven 3.9+
