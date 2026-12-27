@@ -5,7 +5,7 @@
         <el-option v-for="(label, key) in PURCHASE_STATUS" :key="key" :label="label" :value="key" />
       </el-select>
       <el-button type="primary" @click="search">查询</el-button>
-      <el-button v-if="auth.staff?.staffRole === 'PURCHASER'" type="success" @click="openCreate">新建采购单</el-button>
+      <el-button v-if="isPurchaser" type="success" @click="openCreate">新建采购单</el-button>
     </div>
     <el-table :data="list" v-loading="loading" border>
       <el-table-column prop="poNo" label="采购单号" width="200" />
@@ -48,7 +48,7 @@
           <div style="width: 100%">
             <div v-for="(item, idx) in createForm.items" :key="idx" class="item-row">
               <el-select v-model="item.skuId" placeholder="SKU" style="width: 220px">
-                <el-option v-for="s in skuOptions" :key="s.skuId" :label="`${s.skuName}（${s.skuCode}）`" :value="s.skuId" />
+                <el-option v-for="s in skuOptions" :key="s.skuId" :label="`${s.spuName ? `${s.spuName} / ` : ''}${s.skuName}（${s.skuCode}）`" :value="s.skuId" />
               </el-select>
               <el-input-number v-model="item.quantity" :min="1" size="small" />
               <el-input v-model="item.unitCost" placeholder="单价" style="width: 100px" />
@@ -70,10 +70,10 @@
         <div class="toolbar">
           <span>{{ detail.poNo }}</span>
           <el-tag>{{ PURCHASE_STATUS[detail.status] ?? detail.status }}</el-tag>
-          <el-button v-if="detail.status === 'DRAFT' && canAnyErp" size="small" type="primary" @click="action('submit')">提交</el-button>
-          <el-button v-if="detail.status === 'SUBMITTED' && auth.staff?.staffRole === 'FINANCE'" size="small" type="success" @click="action('approve')">审批</el-button>
-          <el-button v-if="(detail.status === 'DRAFT' || detail.status === 'SUBMITTED') && canAnyErp" size="small" type="danger" @click="action('cancel')">取消</el-button>
-          <el-button v-if="(detail.status === 'APPROVED' || detail.status === 'PARTIAL_RECEIVED') && auth.staff?.staffRole === 'WAREHOUSE'" size="small" type="primary" @click="openReceive">收货</el-button>
+          <el-button v-if="detail.status === 'DRAFT' && isPurchaser" size="small" type="primary" @click="action('submit')">提交</el-button>
+          <el-button v-if="detail.status === 'SUBMITTED' && isFinance" size="small" type="success" @click="action('approve')">审批</el-button>
+          <el-button v-if="(detail.status === 'DRAFT' || detail.status === 'SUBMITTED') && isPurchaser" size="small" type="danger" @click="action('cancel')">取消</el-button>
+          <el-button v-if="(detail.status === 'APPROVED' || detail.status === 'PARTIAL_RECEIVED') && isWarehouse" size="small" type="primary" @click="openReceive">收货</el-button>
         </div>
         <el-table :data="detail.items" border>
           <el-table-column prop="skuName" label="SKU" min-width="140" />
@@ -133,18 +133,22 @@ interface InventoryOption {
   skuId: number
   skuCode: string
   skuName: string
+  spuName?: string
+  status?: string
 }
 
 const auth = useAuthStore()
-const canAnyErp = computed(() => ['PURCHASER', 'WAREHOUSE', 'FINANCE'].includes(auth.staff?.staffRole ?? ''))
+const isPurchaser = computed(() => auth.staff?.staffRole === 'PURCHASER')
+const isFinance = computed(() => auth.staff?.staffRole === 'FINANCE')
+const isWarehouse = computed(() => auth.staff?.staffRole === 'WAREHOUSE')
 const list = ref<PurchaseRow[]>([])
 const total = ref(0)
 const page = ref(1)
 const pageSize = 10
 const status = ref('')
 const loading = ref(false)
-const suppliers = ref<{ id: number; name: string }[]>([])
-const warehouses = ref<{ id: number; name: string }[]>([])
+const suppliers = ref<{ id: number; name: string; status?: string }[]>([])
+const warehouses = ref<{ id: number; name: string; status?: string }[]>([])
 const skuOptions = ref<InventoryOption[]>([])
 const createVisible = ref(false)
 const createForm = reactive({
@@ -177,14 +181,14 @@ function search() {
 
 async function openCreate() {
   try {
-    const [sup, wh, inv] = await Promise.all([
-      http.get<{ id: number; name: string }[]>('/erp/suppliers'),
-      http.get<{ id: number; name: string }[]>('/erp/warehouses'),
-      http.get<PageResult<InventoryOption>>('/erp/inventory', { params: { pageSize: 100 } })
+    const [sup, wh, skus] = await Promise.all([
+      http.get<{ id: number; name: string; status?: string }[]>('/erp/suppliers'),
+      http.get<{ id: number; name: string; status?: string }[]>('/erp/warehouses'),
+      http.get<InventoryOption[]>('/erp/skus')
     ])
-    suppliers.value = sup
-    warehouses.value = wh
-    skuOptions.value = inv.list
+    suppliers.value = sup.filter((s) => !s.status || s.status === 'ENABLE')
+    warehouses.value = wh.filter((w) => !w.status || w.status === 'ENABLE')
+    skuOptions.value = skus.filter((s) => !s.status || s.status === 'ENABLE')
     Object.assign(createForm, { supplierId: undefined, warehouseId: undefined, remark: '', items: [{ skuId: undefined, quantity: 1, unitCost: '' }] })
     createVisible.value = true
   } catch (e) {
@@ -197,8 +201,28 @@ async function create() {
     ElMessage.warning('请选择供应商和仓库')
     return
   }
+  if (!createForm.items.length) {
+    ElMessage.warning('请至少添加一条采购明细')
+    return
+  }
+  if (createForm.items.some((i) => !i.skuId)) {
+    ElMessage.warning('请选择每条明细的 SKU')
+    return
+  }
+  const skuIds = createForm.items.map((i) => i.skuId)
+  if (new Set(skuIds).size !== skuIds.length) {
+    ElMessage.warning('采购明细存在重复 SKU，请合并数量')
+    return
+  }
+  if (createForm.items.some((i) => !/^\d+(\.\d{1,2})?$/.test(String(i.unitCost).trim()) || Number(i.unitCost) <= 0)) {
+    ElMessage.warning('采购单价必须大于 0，最多两位小数')
+    return
+  }
   try {
-    await http.post('/erp/purchase-orders', { ...createForm })
+    await http.post('/erp/purchase-orders', {
+      ...createForm,
+      items: createForm.items.map((i) => ({ ...i, unitCost: String(i.unitCost).trim() }))
+    })
     ElMessage.success('采购单已创建')
     createVisible.value = false
     await load()

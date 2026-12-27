@@ -144,8 +144,12 @@ async function loadInventoryOptions() {
     skuOptions.value = []
     return
   }
-  const data = await http.get<PageResult<InventoryOption>>('/erp/inventory', { params: { warehouseId: createForm.warehouseId, pageSize: 100 } })
-  skuOptions.value = data.list
+  try {
+    skuOptions.value = await http.get<InventoryOption[]>('/erp/inventory/options', { params: { warehouseId: createForm.warehouseId } })
+  } catch (e) {
+    skuOptions.value = []
+    ElMessage.error(e instanceof ApiError ? e.message : '加载 SKU 选项失败')
+  }
 }
 
 function openCreate() {

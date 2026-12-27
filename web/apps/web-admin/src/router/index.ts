@@ -33,29 +33,28 @@ const routes: RouteRecordRaw[] = [
       { path: 'merchant/reviews', component: () => import('@/views/merchant/Reviews.vue'), meta: { roles: ['MERCHANT'] } },
       // ERP
       { path: 'erp/dashboard', component: () => import('@/views/erp/Dashboard.vue'), meta: { roles: ['ERP'] } },
-      { path: 'erp/inventory', component: () => import('@/views/erp/Inventory.vue'), meta: { roles: ['ERP'] } },
-      { path: 'erp/movements', component: () => import('@/views/erp/Movements.vue'), meta: { roles: ['ERP'] } },
+      { path: 'erp/inventory', component: () => import('@/views/erp/Inventory.vue'), meta: { roles: ['ERP'], erpRoles: ['WAREHOUSE', 'PURCHASER'] } },
+      { path: 'erp/movements', component: () => import('@/views/erp/Movements.vue'), meta: { roles: ['ERP'], erpRoles: ['WAREHOUSE', 'PURCHASER'] } },
       {
         path: 'erp/inbound',
         component: () => import('@/views/erp/Movements.vue'),
-        meta: { roles: ['ERP'], types: ['PURCHASE_IN', 'OTHER_IN', 'RETURN_IN'], defaultType: 'PURCHASE_IN' }
+        meta: { roles: ['ERP'], erpRoles: ['WAREHOUSE', 'PURCHASER'], types: ['PURCHASE_IN', 'OTHER_IN', 'RETURN_IN'], defaultType: 'PURCHASE_IN' }
       },
       {
         path: 'erp/outbound',
         component: () => import('@/views/erp/Movements.vue'),
-        meta: { roles: ['ERP'], types: ['SALE_OUT', 'OTHER_OUT'], defaultType: 'SALE_OUT' }
+        meta: { roles: ['ERP'], erpRoles: ['WAREHOUSE', 'PURCHASER'], types: ['SALE_OUT', 'OTHER_OUT'], defaultType: 'SALE_OUT' }
       },
-      { path: 'erp/stocktake', component: () => import('@/views/erp/Stocktakes.vue'), meta: { roles: ['ERP'] } },
+      { path: 'erp/stocktake', component: () => import('@/views/erp/Stocktakes.vue'), meta: { roles: ['ERP'], erpRoles: ['WAREHOUSE'] } },
       { path: 'erp/purchase', component: () => import('@/views/erp/Purchases.vue'), meta: { roles: ['ERP'] } },
-      { path: 'erp/suppliers', component: () => import('@/views/erp/Suppliers.vue'), meta: { roles: ['ERP'] } },
-      { path: 'erp/warehouses', component: () => import('@/views/erp/Warehouses.vue'), meta: { roles: ['ERP'] } },
-      { path: 'erp/shipments', component: () => import('@/views/erp/Shipments.vue'), meta: { roles: ['ERP'] } },
+      { path: 'erp/suppliers', component: () => import('@/views/erp/Suppliers.vue'), meta: { roles: ['ERP'], erpRoles: ['PURCHASER'] } },
+      { path: 'erp/warehouses', component: () => import('@/views/erp/Warehouses.vue'), meta: { roles: ['ERP'], erpRoles: ['WAREHOUSE'] } },
+      { path: 'erp/shipments', component: () => import('@/views/erp/Shipments.vue'), meta: { roles: ['ERP'], erpRoles: ['WAREHOUSE'] } },
       // 财务（OWNER 或 ERP FINANCE）
       { path: 'finance/settlements', component: () => import('@/views/finance/Settlements.vue'), meta: { roles: ['MERCHANT', 'ERP'], finance: true } },
       { path: 'finance/withdrawals', component: () => import('@/views/finance/Withdrawals.vue'), meta: { roles: ['MERCHANT', 'ERP'], finance: true } },
       { path: 'finance/wallet', component: () => import('@/views/finance/Wallet.vue'), meta: { roles: ['MERCHANT', 'ERP'], finance: true } },
       { path: 'finance/ledgers', component: () => import('@/views/finance/Ledgers.vue'), meta: { roles: ['MERCHANT', 'ERP'], finance: true } },
-      { path: 'finance/reconciliation', component: () => import('@/views/finance/Reconciliation.vue'), meta: { roles: ['MERCHANT', 'ERP'], finance: true } },
       { path: 'finance/reports', component: () => import('@/views/finance/Reports.vue'), meta: { roles: ['MERCHANT', 'ERP'], finance: true } },
       // 平台管理
       { path: 'platform/dashboard', component: () => import('@/views/platform/Dashboard.vue'), meta: { roles: ['ADMIN'] } },
@@ -114,6 +113,10 @@ router.beforeEach(async (to) => {
   }
   const roles = to.meta.roles as string[] | undefined
   if (roles && !roles.includes(auth.role)) {
+    return auth.homePath
+  }
+  const erpRoles = to.meta.erpRoles as string[] | undefined
+  if (erpRoles && !erpRoles.includes(auth.staff?.staffRole ?? '')) {
     return auth.homePath
   }
   if (to.meta.owner && auth.staff?.staffRole !== 'OWNER') {

@@ -60,7 +60,7 @@ pnpm dev:admin   # http://localhost:5174/admin/
 | 商家店主 | `merchant2` | `Merchant@123456` | 服饰小铺 |
 | ERP 仓管 | `erp_wh` | `Staff@123456` | merchant1，发货/库存/盘点/收货 |
 | ERP 采购 | `erp_buy` | `Staff@123456` | merchant1，供应商/采购单 |
-| ERP 财务 | `erp_fin` | `Staff@123456` | merchant1，采购审批 + 财务页 |
+| ERP 财务 | `erp_fin` | `Staff@123456` | merchant1，采购审批 + 财务页（对账仅平台管理员） |
 | 商家运营 | `mer_ops` | `Staff@123456` | merchant1，商品/订单/营销 |
 
 演示数据包含：3 个一级类目 + 5 个二级类目、6 个在售 SPU、满 100 减 10 满减、店铺券（满 50 减 5）、平台券（满 30 减 3）、已审核进行中的秒杀（9.90 元、库存 5、限购 1）。

@@ -62,25 +62,7 @@
       <el-button type="danger" plain style="width: 100%" @click="logout">退出登录</el-button>
     </div>
 
-    <el-dialog v-model="addrVisible" title="新增收货地址" width="92%" style="max-width: 440px">
-      <el-form :model="addrForm" label-position="top">
-        <el-form-item label="收货人"><el-input v-model="addrForm.receiver" /></el-form-item>
-        <el-form-item label="手机号"><el-input v-model="addrForm.phone" maxlength="11" /></el-form-item>
-        <el-form-item label="省 / 市 / 区">
-          <div class="region-row">
-            <el-input v-model="addrForm.province" placeholder="省" />
-            <el-input v-model="addrForm.city" placeholder="市" />
-            <el-input v-model="addrForm.district" placeholder="区" />
-          </div>
-        </el-form-item>
-        <el-form-item label="详细地址"><el-input v-model="addrForm.detail" /></el-form-item>
-        <el-form-item><el-checkbox v-model="addrForm.isDefault">设为默认地址</el-checkbox></el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="addrVisible = false">取消</el-button>
-        <el-button type="primary" :loading="addressSaving" @click="createAddress">保存</el-button>
-      </template>
-    </el-dialog>
+    <AddressFormDialog v-model="addrVisible" @created="loadAddresses" />
   </div>
 </template>
 
@@ -92,6 +74,7 @@ import { ApiError, type AddressItem, type Profile } from '@shop/shared'
 import { http } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
 import ImageUploader from '@/components/ImageUploader.vue'
+import AddressFormDialog from '@/components/AddressFormDialog.vue'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -101,8 +84,6 @@ const addresses = ref<AddressItem[]>([])
 const profileForm = reactive({ nickname: '', avatarUrl: '' })
 const pwdForm = reactive({ oldPassword: '', newPassword: '' })
 const addrVisible = ref(false)
-const addressSaving = ref(false)
-const addrForm = reactive({ receiver: '', phone: '', province: '', city: '', district: '', detail: '', isDefault: false })
 
 async function loadAddresses() {
   addresses.value = await http.get<AddressItem[]>('/user/addresses')
@@ -137,29 +118,6 @@ async function changePassword() {
     await router.replace('/login')
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '修改失败')
-  }
-}
-
-async function createAddress() {
-  if (!addrForm.receiver.trim() || !addrForm.province.trim() || !addrForm.city.trim()
-      || !addrForm.district.trim() || !addrForm.detail.trim()) {
-    ElMessage.warning('请填写完整的收货人、省市区和详细地址')
-    return
-  }
-  if (!/^1\d{10}$/.test(addrForm.phone.trim())) {
-    ElMessage.warning('请输入正确的 11 位手机号')
-    return
-  }
-  addressSaving.value = true
-  try {
-    await http.post('/user/addresses', { ...addrForm, phone: addrForm.phone.trim() })
-    addrVisible.value = false
-    Object.assign(addrForm, { receiver: '', phone: '', province: '', city: '', district: '', detail: '', isDefault: false })
-    await loadAddresses()
-  } catch (e) {
-    ElMessage.error(e instanceof ApiError ? e.message : '保存失败')
-  } finally {
-    addressSaving.value = false
   }
 }
 
@@ -285,12 +243,6 @@ onMounted(async () => {
 
 .small {
   font-size: var(--font-xs);
-}
-
-.region-row {
-  display: flex;
-  gap: 8px;
-  width: 100%;
 }
 
 @media (max-width: 767px) {

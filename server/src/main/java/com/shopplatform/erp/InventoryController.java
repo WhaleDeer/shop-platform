@@ -89,13 +89,34 @@ public class InventoryController {
     @PutMapping("/inventory/{id}/bin-code")
     @Audit(module = "inventory", action = "bin-code")
     public ApiResponse<Map<String, Object>> updateBinCode(@PathVariable Long id, @RequestBody BinCodeReq req) {
-        Long merchantId = AuthContext.requireStaff("ERP");
+        Long merchantId = AuthContext.requireActiveStaff("ERP", "WAREHOUSE");
         int updated = db.update("UPDATE inventory SET bin_code = ?, updated_at = now() WHERE id = ? AND merchant_id = ?",
                 req.binCode(), id, merchantId);
         if (updated == 0) {
             throw new BizException(ErrorCode.NOT_FOUND, "库存记录不存在");
         }
         return ApiResponse.ok(db.row("SELECT * FROM inventory WHERE id = ?", id));
+    }
+
+    @GetMapping("/skus")
+    public ApiResponse<List<Map<String, Object>>> skus() {
+        Long merchantId = AuthContext.requireStaff("ERP");
+        return ApiResponse.ok(db.rows(
+                "SELECT k.id AS sku_id, k.sku_code, k.name AS sku_name, s.name AS spu_name, k.status "
+                        + "FROM sku k JOIN spu s ON s.id = k.spu_id WHERE k.merchant_id = ? ORDER BY k.id DESC", merchantId));
+    }
+
+    @GetMapping("/inventory/options")
+    public ApiResponse<List<Map<String, Object>>> inventoryOptions(@RequestParam Long warehouseId) {
+        Long merchantId = AuthContext.requireStaff("ERP");
+        if (db.count("SELECT count(*) FROM warehouse WHERE id = ? AND merchant_id = ?", warehouseId, merchantId) == 0) {
+            throw new BizException(ErrorCode.NOT_FOUND, "仓库不存在");
+        }
+        return ApiResponse.ok(db.rows(
+                "SELECT k.id AS sku_id, k.sku_code, k.name AS sku_name, s.name AS spu_name, COALESCE(i.stock, 0) AS stock "
+                        + "FROM sku k JOIN spu s ON s.id = k.spu_id "
+                        + "LEFT JOIN inventory i ON i.sku_id = k.id AND i.warehouse_id = ? "
+                        + "WHERE k.merchant_id = ? ORDER BY k.id DESC", warehouseId, merchantId));
     }
 
     @GetMapping("/inventory/alerts")

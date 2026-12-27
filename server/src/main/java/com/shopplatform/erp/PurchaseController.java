@@ -128,7 +128,7 @@ public class PurchaseController {
     @PostMapping("/{id}/submit")
     @Audit(module = "purchase", action = "submit")
     public ApiResponse<Map<String, Object>> submit(@PathVariable Long id) {
-        Long merchantId = AuthContext.requireActiveStaff("ERP", "PURCHASER", "WAREHOUSE", "FINANCE");
+        Long merchantId = AuthContext.requireActiveStaff("ERP", "PURCHASER");
         requirePo(merchantId, id);
         int updated = db.update("UPDATE purchase_order SET status = 'SUBMITTED', updated_at = now() WHERE id = ? AND status = 'DRAFT'", id);
         if (updated == 0) {
@@ -153,7 +153,7 @@ public class PurchaseController {
     @PostMapping("/{id}/cancel")
     @Audit(module = "purchase", action = "cancel")
     public ApiResponse<Map<String, Object>> cancel(@PathVariable Long id) {
-        Long merchantId = AuthContext.requireActiveStaff("ERP", "PURCHASER", "WAREHOUSE", "FINANCE");
+        Long merchantId = AuthContext.requireActiveStaff("ERP", "PURCHASER");
         requirePo(merchantId, id);
         int updated = db.update("UPDATE purchase_order SET status = 'CANCELLED', updated_at = now() WHERE id = ? AND status IN ('DRAFT','SUBMITTED')", id);
         if (updated == 0) {
@@ -202,15 +202,31 @@ public class PurchaseController {
         if (req.items() == null || req.items().isEmpty()) {
             throw new BizException(ErrorCode.VALIDATION_ERROR, "采购明细不能为空");
         }
-        if (db.count("SELECT count(*) FROM supplier WHERE id = ? AND merchant_id = ?", req.supplierId(), merchantId) == 0) {
+        Map<String, Object> supplier = db.row("SELECT status FROM supplier WHERE id = ? AND merchant_id = ?", req.supplierId(), merchantId);
+        if (supplier == null) {
             throw new BizException(ErrorCode.NOT_FOUND, "供应商不存在");
         }
-        if (db.count("SELECT count(*) FROM warehouse WHERE id = ? AND merchant_id = ?", req.warehouseId(), merchantId) == 0) {
+        if (!"ENABLE".equals(supplier.get("status"))) {
+            throw new BizException(ErrorCode.VALIDATION_ERROR, "供应商已停用");
+        }
+        Map<String, Object> warehouse = db.row("SELECT status FROM warehouse WHERE id = ? AND merchant_id = ?", req.warehouseId(), merchantId);
+        if (warehouse == null) {
             throw new BizException(ErrorCode.NOT_FOUND, "仓库不存在");
         }
+        if (!"ENABLE".equals(warehouse.get("status"))) {
+            throw new BizException(ErrorCode.VALIDATION_ERROR, "仓库已停用");
+        }
+        java.util.Set<Long> seenSkuIds = new java.util.HashSet<>();
         for (ItemReq item : req.items()) {
-            if (db.count("SELECT count(*) FROM sku WHERE id = ? AND merchant_id = ?", item.skuId(), merchantId) == 0) {
+            if (!seenSkuIds.add(item.skuId())) {
+                throw new BizException(ErrorCode.VALIDATION_ERROR, "采购明细存在重复 SKU: " + item.skuId());
+            }
+            Map<String, Object> sku = db.row("SELECT status FROM sku WHERE id = ? AND merchant_id = ?", item.skuId(), merchantId);
+            if (sku == null) {
                 throw new BizException(ErrorCode.NOT_FOUND, "SKU 不存在: " + item.skuId());
+            }
+            if (!"ENABLE".equals(sku.get("status"))) {
+                throw new BizException(ErrorCode.VALIDATION_ERROR, "SKU 已停用: " + item.skuId());
             }
         }
     }

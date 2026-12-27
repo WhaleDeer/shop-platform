@@ -203,6 +203,7 @@
         </div>
       </div>
 
+      <AddressFormDialog v-model="addressDialog" @created="onSeckillAddressCreated" />
       <el-dialog v-model="seckillVisible" title="秒杀抢购" width="92%" style="max-width: 420px">
         <div class="muted">秒杀价 ¥{{ detail.seckill?.seckillPrice }}，每人限购 {{ detail.seckill?.perUserLimit }} 件</div>
         <el-form label-position="top" style="margin-top: 12px">
@@ -222,7 +223,9 @@
                 :value="a.id"
               />
             </el-select>
-            <router-link to="/profile" class="muted" style="font-size: 12px">没有地址？去「我的」添加</router-link>
+            <el-button link type="primary" size="small" style="margin-top: 4px; padding: 0" @click="addressDialog = true">
+              + 新增收货地址
+            </el-button>
           </el-form-item>
         </el-form>
         <template #footer>
@@ -244,6 +247,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useCartStore } from '@/stores/cart'
 import AppIcon from '@/components/AppIcon.vue'
 import QuantityStepper from '@/components/QuantityStepper.vue'
+import AddressFormDialog from '@/components/AddressFormDialog.vue'
 
 interface SeckillInfo {
   id: number
@@ -303,6 +307,7 @@ const seckillVisible = ref(false)
 const seckillQty = ref(1)
 const seckillAddressId = ref<number | undefined>(undefined)
 const seckillLoading = ref(false)
+const addressDialog = ref(false)
 const addresses = ref<AddressItem[]>([])
 const coupons = ref<ClaimableCoupon[]>([])
 const activeImageIndex = ref(0)
@@ -468,13 +473,26 @@ async function openSeckill() {
     return
   }
   try {
-    addresses.value = await http.get<AddressItem[]>('/user/addresses')
-    const def = addresses.value.find((a) => a.isDefault) ?? addresses.value[0]
-    seckillAddressId.value = def?.id
+    await loadSeckillAddresses()
     seckillQty.value = 1
     seckillVisible.value = true
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '加载地址失败')
+  }
+}
+
+async function loadSeckillAddresses(preferId?: number) {
+  addresses.value = await http.get<AddressItem[]>('/user/addresses')
+  const preferred = preferId ? addresses.value.find((a) => a.id === preferId) : undefined
+  const def = preferred ?? addresses.value.find((a) => a.isDefault) ?? addresses.value[0]
+  seckillAddressId.value = def?.id
+}
+
+async function onSeckillAddressCreated(created: AddressItem) {
+  try {
+    await loadSeckillAddresses(created.id)
+  } catch (e) {
+    ElMessage.error(e instanceof ApiError ? e.message : '地址列表刷新失败')
   }
 }
 

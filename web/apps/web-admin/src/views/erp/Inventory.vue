@@ -17,13 +17,11 @@
       <el-table-column prop="availableStock" label="可用" width="80" />
       <el-table-column prop="warnStock" label="预警值" width="80" />
       <el-table-column prop="binCode" label="货位" width="90" />
-      <el-table-column label="操作" width="260">
+      <el-table-column v-if="isWarehouse" label="操作" width="260">
         <template #default="{ row }">
           <el-button size="small" @click="openBin(row)">货位</el-button>
-          <template v-if="isWarehouse">
-            <el-button size="small" @click="openAdjust(row)">调整</el-button>
-            <el-button size="small" @click="openWarn(row)">预警值</el-button>
-          </template>
+          <el-button size="small" @click="openAdjust(row)">调整</el-button>
+          <el-button size="small" @click="openWarn(row)">预警值</el-button>
         </template>
       </el-table-column>
     </el-table>

@@ -56,6 +56,9 @@ public class SupplierController {
             throw new BizException(ErrorCode.NOT_FOUND, "供应商不存在");
         }
         String status = req.status() != null && !req.status().isBlank() ? req.status() : "ENABLE";
+        if (!"ENABLE".equals(status) && !"DISABLE".equals(status)) {
+            throw new BizException(ErrorCode.VALIDATION_ERROR, "供应商状态无效");
+        }
         db.update("UPDATE supplier SET name = ?, contact_name = ?, phone = ?, address = ?, status = ?, updated_at = now() WHERE id = ?",
                 req.name().trim(), req.contactName(), req.phone(), req.address(), status, id);
         return ApiResponse.ok(db.row("SELECT * FROM supplier WHERE id = ?", id));

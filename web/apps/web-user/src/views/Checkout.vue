@@ -26,7 +26,9 @@
               <div class="muted addr-text">{{ a.province }}{{ a.city }}{{ a.district }}{{ a.detail }}</div>
             </div>
           </div>
-          <el-empty v-else description="还没有收货地址，请先新增" :image-size="60" />
+          <el-empty v-else description="还没有收货地址，添加一个即可下单" :image-size="60">
+            <el-button type="primary" size="small" @click="addressDialog = true">新增收货地址</el-button>
+          </el-empty>
         </section>
 
         <section v-for="g in groups" :key="g.merchantId" class="co-card co-group">
@@ -100,25 +102,7 @@
       <el-button type="primary" :loading="submitting" @click="submit">提交订单</el-button>
     </div>
 
-    <el-dialog v-model="addressDialog" title="新增收货地址" width="92%" style="max-width: 460px">
-      <el-form :model="addrForm" label-position="top">
-        <el-form-item label="收货人"><el-input v-model="addrForm.receiver" /></el-form-item>
-        <el-form-item label="手机号"><el-input v-model="addrForm.phone" maxlength="11" placeholder="11 位手机号" /></el-form-item>
-        <el-form-item label="省 / 市 / 区">
-          <div class="region-row">
-            <el-input v-model="addrForm.province" placeholder="省" />
-            <el-input v-model="addrForm.city" placeholder="市" />
-            <el-input v-model="addrForm.district" placeholder="区" />
-          </div>
-        </el-form-item>
-        <el-form-item label="详细地址"><el-input v-model="addrForm.detail" /></el-form-item>
-        <el-form-item><el-checkbox v-model="addrForm.isDefault">设为默认地址</el-checkbox></el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="addressDialog = false">取消</el-button>
-        <el-button type="primary" :loading="addressSaving" @click="createAddress">保存</el-button>
-      </template>
-    </el-dialog>
+    <AddressFormDialog v-model="addressDialog" @created="onAddressCreated" />
   </div>
 </template>
 
@@ -130,6 +114,7 @@ import { ApiError, type AddressItem, type CartItem, type PageResult } from '@sho
 import { http } from '@/api/http'
 import { useCartStore } from '@/stores/cart'
 import AppIcon from '@/components/AppIcon.vue'
+import AddressFormDialog from '@/components/AddressFormDialog.vue'
 
 interface PreviewItem {
   skuId: number
@@ -180,7 +165,6 @@ const buyNowSkuId = computed(() => {
 const buyNowQty = computed(() => Math.max(1, Math.floor(Number(route.query.quantity) || 1)))
 const loading = ref(false)
 const submitting = ref(false)
-const addressSaving = ref(false)
 const cartItems = ref<CartItem[]>([])
 const groups = ref<PreviewGroup[]>([])
 const addresses = ref<AddressItem[]>([])
@@ -188,7 +172,6 @@ const coupons = ref<CouponItem[]>([])
 const selectedAddressId = ref<number | undefined>(undefined)
 const couponSelection = reactive<Record<number, number | undefined>>({})
 const addressDialog = ref(false)
-const addrForm = reactive({ receiver: '', phone: '', province: '', city: '', district: '', detail: '', isDefault: false })
 
 const goodsTotal = computed(() => groups.value.reduce((sum, g) => sum + Number(g.itemAmount), 0).toFixed(2))
 const discountTotal = computed(() => (Number(goodsTotal.value) - Number(totalPayable.value)).toFixed(2))
@@ -327,26 +310,11 @@ async function load() {
   }
 }
 
-async function createAddress() {
-  if (!addrForm.receiver.trim() || !addrForm.province.trim() || !addrForm.city.trim()
-      || !addrForm.district.trim() || !addrForm.detail.trim()) {
-    ElMessage.warning('请填写完整的收货人、省市区和详细地址')
-    return
-  }
-  if (!/^1\d{10}$/.test(addrForm.phone.trim())) {
-    ElMessage.warning('请输入正确的 11 位手机号')
-    return
-  }
-  addressSaving.value = true
+async function onAddressCreated(created: AddressItem) {
   try {
-    const created = await http.post<AddressItem>('/user/addresses', { ...addrForm, phone: addrForm.phone.trim() })
-    addressDialog.value = false
-    Object.assign(addrForm, { receiver: '', phone: '', province: '', city: '', district: '', detail: '', isDefault: false })
     await loadAddresses(created.id)
   } catch (e) {
-    ElMessage.error(e instanceof ApiError ? e.message : '保存失败')
-  } finally {
-    addressSaving.value = false
+    ElMessage.error(e instanceof ApiError ? e.message : '地址列表刷新失败')
   }
 }
 
@@ -667,12 +635,6 @@ onMounted(load)
 
 .co-mbar {
   display: none;
-}
-
-.region-row {
-  display: flex;
-  gap: 8px;
-  width: 100%;
 }
 
 @media (max-width: 767px) {

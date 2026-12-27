@@ -27,15 +27,13 @@ public class FinanceController {
     private final Db db;
     private final SettlementService settlementService;
     private final WithdrawalService withdrawalService;
-    private final ReconciliationService reconciliationService;
     private final WalletService walletService;
 
     public FinanceController(Db db, SettlementService settlementService, WithdrawalService withdrawalService,
-                             ReconciliationService reconciliationService, WalletService walletService) {
+                             WalletService walletService) {
         this.db = db;
         this.settlementService = settlementService;
         this.withdrawalService = withdrawalService;
-        this.reconciliationService = reconciliationService;
         this.walletService = walletService;
     }
 
@@ -104,16 +102,4 @@ public class FinanceController {
         return ApiResponse.ok(withdrawalService.apply(merchantId, req.amount(), req.bankName(), req.accountName(), req.accountNo()));
     }
 
-    @GetMapping("/reconciliation/batches")
-    public ApiResponse<PageResult<Map<String, Object>>> reconciliationBatches(@RequestParam(defaultValue = "1") int page,
-                                                                              @RequestParam(defaultValue = "10") int pageSize) {
-        AuthContext.requireFinance();
-        return ApiResponse.ok(reconciliationService.batches(page, pageSize));
-    }
-
-    @GetMapping("/reconciliation/batches/{id}")
-    public ApiResponse<Map<String, Object>> reconciliationDetail(@PathVariable Long id) {
-        AuthContext.requireFinance();
-        return ApiResponse.ok(reconciliationService.detail(id));
-    }
 }
