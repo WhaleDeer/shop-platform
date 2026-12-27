@@ -1,23 +1,29 @@
 <template>
   <div class="auth-page">
-    <el-card class="auth-card">
-      <template #header>
-        <div class="auth-title">登录鲸鹿商城</div>
-      </template>
-      <el-form :model="form" label-position="top" @submit.prevent="submit">
-        <el-form-item label="账号">
-          <el-input v-model="form.loginName" placeholder="手机号 / 登录名" />
-        </el-form-item>
-        <el-form-item label="密码">
-          <el-input v-model="form.password" type="password" show-password placeholder="密码" @keyup.enter="submit" />
-        </el-form-item>
-        <el-button type="primary" :loading="loading" style="width: 100%" @click="submit">登录</el-button>
-        <div class="auth-links">
-          <router-link to="/register">没有账号？去注册</router-link>
-          <router-link to="/">返回首页</router-link>
-        </div>
-      </el-form>
-    </el-card>
+    <div class="auth-box">
+      <div class="auth-brand">
+        <span class="logo-mark">鲸</span>
+        <span class="logo-text">鹿商城<small>JINGLU MALL</small></span>
+      </div>
+      <el-card class="auth-card" shadow="never">
+        <template #header>
+          <div class="auth-title">登录鲸鹿商城</div>
+        </template>
+        <el-form :model="form" label-position="top" @submit.prevent="submit">
+          <el-form-item label="账号">
+            <el-input v-model="form.loginName" placeholder="手机号 / 登录名" />
+          </el-form-item>
+          <el-form-item label="密码">
+            <el-input v-model="form.password" type="password" show-password placeholder="密码" @keyup.enter="submit" />
+          </el-form-item>
+          <el-button type="primary" :loading="loading" style="width: 100%" @click="submit">登录</el-button>
+          <div class="auth-links">
+            <router-link to="/register">没有账号？去注册</router-link>
+            <router-link to="/">返回首页</router-link>
+          </div>
+        </el-form>
+      </el-card>
+    </div>
   </div>
 </template>
 
@@ -56,21 +62,65 @@ async function submit() {
 <style scoped>
 .auth-page {
   min-height: 100vh;
+  padding: 16px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(160deg, #e0e7ff, #f5f7fb);
-  padding: 16px;
+  background: linear-gradient(160deg, var(--brand-soft), var(--color-bg));
+}
+
+.auth-box {
+  width: 100%;
+  max-width: 400px;
+}
+
+.auth-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.logo-mark {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: var(--brand);
+  color: var(--surface);
+  font-size: 21px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.logo-text {
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.5px;
+  color: var(--brand);
+}
+
+.logo-text small {
+  display: block;
+  margin-top: 4px;
+  font-size: 9.5px;
+  font-weight: 400;
+  letter-spacing: 2px;
+  color: var(--color-muted);
 }
 
 .auth-card {
-  width: 100%;
-  max-width: 380px;
+  border: 0;
+  border-radius: 12px;
+  box-shadow: var(--shadow-card);
 }
 
 .auth-title {
-  font-size: 18px;
-  font-weight: 600;
+  font-size: var(--font-lg);
+  font-weight: 700;
   text-align: center;
 }
 
@@ -78,7 +128,7 @@ async function submit() {
   display: flex;
   justify-content: space-between;
   margin-top: 12px;
-  font-size: 13px;
-  color: var(--color-primary);
+  font-size: var(--font-xs);
+  color: var(--brand);
 }
 </style>

@@ -1,54 +1,101 @@
 <template>
-  <div class="page" v-loading="loading">
-    <div class="page-title">确认订单</div>
+  <div class="page checkout-page" v-loading="loading">
+    <div class="page-head"><h2>确认订单</h2><span>请核对收货信息与金额</span></div>
 
-    <div class="card section">
-      <div class="section-title">收货地址</div>
-      <div v-if="addresses.length" class="address-list">
-        <div
-          v-for="a in addresses"
-          :key="a.id"
-          class="address-item"
-          :class="{ active: selectedAddressId === a.id }"
-          @click="selectedAddressId = a.id"
-        >
-          <div><strong>{{ a.receiver }}</strong> {{ a.phone }} <el-tag v-if="a.isDefault" size="small" type="success">默认</el-tag></div>
-          <div class="muted">{{ a.province }}{{ a.city }}{{ a.district }}{{ a.detail }}</div>
+    <div class="co-layout">
+      <div class="co-main">
+        <section class="co-card addr-card">
+          <div class="addr-head">
+            <AppIcon name="loc" class="addr-ic" />
+            <strong>收货地址</strong>
+            <el-button size="small" @click="addressDialog = true">新增地址</el-button>
+          </div>
+          <div v-if="addresses.length" class="address-list">
+            <div
+              v-for="a in addresses"
+              :key="a.id"
+              class="address-item"
+              :class="{ active: selectedAddressId === a.id }"
+              @click="selectedAddressId = a.id"
+            >
+              <div class="addr-line">
+                <strong>{{ a.receiver }}</strong>
+                <span class="muted">{{ a.phone }}</span>
+                <span v-if="a.isDefault" class="tag tag-red">默认</span>
+              </div>
+              <div class="muted addr-text">{{ a.province }}{{ a.city }}{{ a.district }}{{ a.detail }}</div>
+            </div>
+          </div>
+          <el-empty v-else description="还没有收货地址，请先新增" :image-size="60" />
+        </section>
+
+        <section v-for="g in groups" :key="g.merchantId" class="co-card co-group">
+          <div class="co-shop">
+            <AppIcon name="shop" class="shop-ic" />
+            <strong>{{ g.shopName }}</strong>
+          </div>
+          <div v-for="it in g.items" :key="it.skuId" class="co-item">
+            <div class="co-item-img">
+              <img v-if="skuImage(it.skuId)" :src="skuImage(it.skuId) || undefined" :alt="it.spuName">
+              <span v-else>{{ it.spuName.slice(0, 2) }}</span>
+            </div>
+            <div class="co-item-info">
+              <div class="nm">{{ it.spuName }}</div>
+              <span class="sp">{{ it.skuName }} × {{ it.quantity }}</span>
+            </div>
+            <div class="co-item-amt">¥{{ it.itemAmount }}</div>
+          </div>
+          <div class="co-amounts">
+            <div class="ar"><span>商品金额</span><span>¥{{ g.itemAmount }}</span></div>
+            <div v-if="Number(g.promotionReduce) > 0" class="ar">
+              <span>满减活动{{ g.promotionName ? `（${g.promotionName}）` : '' }}</span>
+              <span class="discount">-¥{{ g.promotionReduce }}</span>
+            </div>
+            <div class="ar coupon-row">
+              <span>优惠券</span>
+              <el-select
+                v-model="couponSelection[g.merchantId]"
+                placeholder="不使用优惠券"
+                clearable
+                size="small"
+                class="coupon-select"
+              >
+                <el-option
+                  v-for="c in couponsFor(g)"
+                  :key="c.id"
+                  :label="couponLabel(c)"
+                  :value="c.id"
+                />
+              </el-select>
+            </div>
+            <div v-if="couponDiscountFor(g) > 0" class="ar">
+              <span>优惠券抵扣</span>
+              <span class="discount">-¥{{ couponDiscountFor(g).toFixed(2) }}</span>
+            </div>
+            <div class="co-total"><span>应付</span><span class="price">¥{{ groupPayable(g) }}</span></div>
+          </div>
+        </section>
+
+        <div class="co-note">
+          <AppIcon name="shield" />提交订单后前往收银台，选择模拟支付宝 / 模拟微信 / 钱包余额支付
         </div>
       </div>
-      <el-empty v-else description="还没有收货地址" :image-size="60" />
-      <el-button size="small" style="margin-top: 8px" @click="addressDialog = true">新增地址</el-button>
+
+      <aside class="co-side">
+        <h3>订单摘要</h3>
+        <div class="side-row"><span>商品总额</span><strong>¥{{ goodsTotal }}</strong></div>
+        <div class="side-row"><span>运费</span><strong>¥0.00</strong></div>
+        <div class="side-row"><span>优惠</span><strong class="red">-¥{{ discountTotal }}</strong></div>
+        <div class="side-total"><span>应付总额</span><span class="price">¥{{ totalPayable }}</span></div>
+        <el-button type="primary" size="large" class="submit-btn" :loading="submitting" :disabled="!groups.length" @click="submit">
+          提交订单
+        </el-button>
+        <p class="agree">提交订单即表示同意《交易服务协议》，支付为模拟支付。</p>
+      </aside>
     </div>
 
-    <div v-for="g in groups" :key="g.merchantId" class="card section">
-      <div class="section-title">{{ g.shopName }}</div>
-      <div v-for="it in g.items" :key="it.skuId" class="item-row">
-        <div class="item-name ellipsis">{{ it.spuName }}（{{ it.skuName }}） × {{ it.quantity }}</div>
-        <div>¥{{ it.itemAmount }}</div>
-      </div>
-      <div class="amount-row"><span class="muted">商品金额</span><span>¥{{ g.itemAmount }}</span></div>
-      <div v-if="Number(g.promotionReduce) > 0" class="amount-row">
-        <span class="muted">满减活动（{{ g.promotionName }}）</span><span class="discount">-¥{{ g.promotionReduce }}</span>
-      </div>
-      <div class="amount-row">
-        <span class="muted">优惠券</span>
-        <el-select v-model="couponSelection[g.merchantId]" placeholder="不使用优惠券" clearable size="small" style="width: 220px">
-          <el-option
-            v-for="c in couponsFor(g)"
-            :key="c.id"
-            :label="couponLabel(c)"
-            :value="c.id"
-          />
-        </el-select>
-      </div>
-      <div class="amount-row total-row">
-        <span>应付</span>
-        <span class="price">¥{{ groupPayable(g) }}</span>
-      </div>
-    </div>
-
-    <div v-if="groups.length" class="card submit-bar">
-      <div>合计应付：<span class="price">¥{{ totalPayable }}</span></div>
+    <div v-if="groups.length" class="co-mbar">
+      <div class="m-total">合计应付<strong>¥{{ totalPayable }}</strong></div>
       <el-button type="primary" :loading="submitting" @click="submit">提交订单</el-button>
     </div>
 
@@ -80,6 +127,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ApiError, type AddressItem, type CartItem, type PageResult } from '@shop/shared'
 import { http } from '@/api/http'
+import AppIcon from '@/components/AppIcon.vue'
 
 interface PreviewItem {
   skuId: number
@@ -129,6 +177,9 @@ const couponSelection = reactive<Record<number, number | undefined>>({})
 const addressDialog = ref(false)
 const addrForm = reactive({ receiver: '', phone: '', province: '', city: '', district: '', detail: '', isDefault: false })
 
+const goodsTotal = computed(() => groups.value.reduce((sum, g) => sum + Number(g.itemAmount), 0).toFixed(2))
+const discountTotal = computed(() => (Number(goodsTotal.value) - Number(totalPayable.value)).toFixed(2))
+
 function couponsFor(g: PreviewGroup) {
   return coupons.value.filter((c) => {
     if (c.merchantId !== null && c.merchantId !== g.merchantId) {
@@ -140,7 +191,7 @@ function couponsFor(g: PreviewGroup) {
 
 function couponLabel(c: CouponItem) {
   if (c.type === 'FIXED') {
-    return `${c.name}（满${c.thresholdAmount}减${c.discountAmount}）`
+    return `${c.name}（满${Number(c.thresholdAmount)}减${Number(c.discountAmount ?? 0)}）`
   }
   return `${c.name}（${Number(c.discountRate) * 10}折）`
 }
@@ -177,6 +228,10 @@ function groupPayable(g: PreviewGroup): string {
 
 const totalPayable = computed(() => groups.value.reduce((sum, g) => sum + Number(groupPayable(g)), 0).toFixed(2))
 
+function skuImage(skuId: number): string | null {
+  return cartItems.value.find((item) => item.skuId === skuId)?.skuImage ?? null
+}
+
 async function loadAddresses() {
   addresses.value = await http.get<AddressItem[]>('/user/addresses')
   const def = addresses.value.find((a) => a.isDefault) ?? addresses.value[0]
@@ -195,7 +250,7 @@ async function load() {
       return
     }
     const preview = await http.post<PreviewResult>('/orders/preview', {
-      items: cartItems.value.map((i) => ({ skuId: i.skuId, quantity: i.quantity }))
+      items: cartItems.value.map((i) => ({ skuId: i.skuId, quantity: i.quantity })),
     })
     groups.value = preview.groups
     await loadAddresses()
@@ -232,7 +287,7 @@ async function submit() {
     const data = await http.post<{ orderNos: string[] }>('/orders', {
       items: cartItems.value.map((i) => ({ skuId: i.skuId, quantity: i.quantity })),
       addressId: selectedAddressId.value,
-      coupons: couponList
+      coupons: couponList,
     })
     for (const item of cartItems.value) {
       try {
@@ -254,81 +309,374 @@ onMounted(load)
 </script>
 
 <style scoped>
-.page-title {
-  font-size: 18px;
-  font-weight: 600;
-  margin-bottom: 12px;
+.co-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 284px;
+  align-items: start;
+  gap: 12px;
 }
 
-.section {
-  margin-bottom: 12px;
+.co-main {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
 }
 
-.section-title {
-  font-weight: 600;
+.co-card {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.addr-card {
+  padding: 12px 14px;
+  border-top: 2px solid var(--brand);
+}
+
+.addr-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
   margin-bottom: 8px;
+  font-size: var(--font-sm);
+}
+
+.addr-head .el-button {
+  margin-left: auto;
+}
+
+.addr-ic {
+  color: var(--brand);
+  font-size: 16px;
 }
 
 .address-list {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
 .address-item {
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  padding: 10px;
+  padding: 9px 10px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 4px;
   cursor: pointer;
 }
 
+.address-item:hover {
+  border-color: rgba(225, 37, 27, 0.45);
+}
+
 .address-item.active {
-  border-color: var(--color-primary);
-  background: #eff6ff;
+  border-color: var(--brand);
+  background: var(--brand-soft);
 }
 
-.item-row,
-.amount-row {
+.addr-line {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  padding: 4px 0;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: var(--font-sm);
 }
 
-.item-name {
-  flex: 1;
+.addr-line .muted {
+  font-size: var(--font-xs);
+}
+
+.addr-text {
+  margin-top: 4px;
+  font-size: var(--font-xs);
+  line-height: 1.5;
+}
+
+.co-group {
+  overflow: hidden;
+}
+
+.co-shop {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--color-border);
+  font-size: var(--font-sm);
+}
+
+.shop-ic {
+  color: var(--brand);
+  font-size: 14px;
+}
+
+.co-item {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  font-size: var(--font-sm);
+}
+
+.co-item + .co-item {
+  border-top: 1px dashed var(--color-border);
+}
+
+.co-item-img {
+  width: 52px;
+  height: 52px;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--surface-muted);
+  color: var(--text-4);
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.co-item-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.co-item-info {
   min-width: 0;
 }
 
-.discount {
-  color: var(--color-success);
+.co-item-info .nm {
+  line-height: 1.45;
 }
 
-.total-row {
-  border-top: 1px solid var(--color-border);
-  margin-top: 6px;
-  padding-top: 8px;
-  font-weight: 600;
+.co-item-info .sp {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--color-muted);
 }
 
-.submit-bar {
+.co-item-amt {
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.co-amounts {
+  padding: 8px 14px 11px;
+  border-top: 1px dashed var(--color-border);
+  font-size: var(--font-xs);
+  color: var(--text-2);
+}
+
+.co-amounts .ar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  position: sticky;
-  bottom: 60px;
+  gap: 10px;
+  padding: 3px 0;
 }
 
-@media (min-width: 768px) {
-  .submit-bar {
-    bottom: 0;
-  }
+.co-amounts .ar > span:last-child {
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.co-amounts .ar .discount {
+  color: var(--brand);
+}
+
+.coupon-select {
+  width: 220px;
+}
+
+.co-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border);
+  font-size: var(--font-sm);
+  font-weight: 600;
+}
+
+.co-total .price {
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.co-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  font-size: var(--font-xs);
+  color: var(--text-2);
+}
+
+.co-note .app-icon {
+  color: var(--brand);
+}
+
+.co-side {
+  position: sticky;
+  top: 56px;
+  padding: 13px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.co-side h3 {
+  margin: 0 0 9px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--color-border);
+  font-size: var(--font-md);
+}
+
+.side-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 0;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.side-row strong {
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.side-row .red {
+  color: var(--brand);
+}
+
+.side-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-top: 7px;
+  padding-top: 9px;
+  border-top: 1px solid var(--color-border);
+  font-size: var(--font-sm);
+}
+
+.side-total .price {
+  font-size: 24px;
+  font-weight: 800;
+}
+
+.submit-btn {
+  width: 100%;
+  height: 42px;
+  margin-top: 11px;
+}
+
+.agree {
+  margin: 8px 0 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--color-muted);
+}
+
+.co-mbar {
+  display: none;
 }
 
 .region-row {
   display: flex;
   gap: 8px;
   width: 100%;
+}
+
+@media (max-width: 767px) {
+  .checkout-page {
+    padding-bottom: 16px;
+  }
+
+  .co-layout {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .co-side {
+    display: none;
+  }
+
+  .addr-card {
+    padding: 10px 11px;
+  }
+
+  .address-list {
+    grid-template-columns: 1fr;
+  }
+
+  .co-shop {
+    padding: 8px 10px;
+    font-size: var(--font-xs);
+  }
+
+  .co-item {
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    gap: 7px;
+    padding: 8px 10px;
+  }
+
+  .co-item-img {
+    width: 44px;
+    height: 44px;
+  }
+
+  .co-item-info .nm {
+    font-size: var(--font-xs);
+  }
+
+  .co-amounts {
+    padding: 7px 10px 9px;
+    font-size: 11px;
+  }
+
+  .coupon-select {
+    width: 160px;
+  }
+
+  .co-total {
+    font-size: var(--font-xs);
+  }
+
+  .co-total .price {
+    font-size: 16px;
+  }
+
+  .co-mbar {
+    position: sticky;
+    bottom: 0;
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 8px;
+    padding: 8px 10px;
+    border-top: 1px solid var(--color-border);
+    background: var(--surface);
+  }
+
+  .m-total {
+    font-size: 11px;
+    line-height: 1.3;
+    color: var(--color-muted);
+  }
+
+  .m-total strong {
+    display: block;
+    font-size: 17px;
+    color: var(--brand);
+    font-variant-numeric: tabular-nums;
+  }
 }
 </style>

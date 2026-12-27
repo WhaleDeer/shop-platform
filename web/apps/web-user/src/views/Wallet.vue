@@ -201,18 +201,43 @@ onMounted(async () => {
 }
 
 .balance-card {
-  text-align: center;
+  padding: 18px;
+  border: 0;
+  background: linear-gradient(135deg, var(--brand), var(--brand-dark));
+  color: var(--surface);
+}
+
+.balance-card .muted {
+  color: rgba(255, 255, 255, 0.8);
+  font-size: var(--font-xs);
 }
 
 .balance {
   font-size: 32px;
-  margin: 6px 0;
+  font-weight: 800;
+  color: var(--surface);
+  margin: 4px 0;
 }
 
 .recharge-form {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.recharge-form :deep(.el-input) {
+  width: 220px;
+}
+
+@media (max-width: 767px) {
+  .recharge-form :deep(.el-input),
+  .recharge-form :deep(.el-select) {
+    width: 100% !important;
+  }
+
+  .recharge-form :deep(.el-button) {
+    width: 100%;
+  }
 }
 
 .sim-box {

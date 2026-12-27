@@ -1,43 +1,58 @@
 <template>
   <div class="page" v-loading="loading">
     <template v-if="order">
-      <div class="card section">
+      <div class="crumb">
+        <router-link to="/orders">我的订单</router-link>
+        <AppIcon name="chev" />
+        <span>订单详情</span>
+      </div>
+
+      <div class="card section od-hero">
         <div class="status-row">
-          <el-tag :type="order.status === 'CANCELLED' ? 'info' : order.status === 'PENDING_PAY' ? 'warning' : 'success'" size="large">
-            {{ ORDER_STATUS[order.status] ?? order.status }}
-          </el-tag>
+          <span class="status-pill" :class="statusClass(order.status)">{{ ORDER_STATUS[order.status] ?? order.status }}</span>
           <span class="muted">订单号：{{ order.orderNo }}</span>
         </div>
         <div v-if="order.shipment" class="shipment">
-          物流：{{ order.shipment.logisticsCompanyName }} · 运单号 {{ order.shipment.trackingNo }}
+          <AppIcon name="check" />物流：{{ order.shipment.logisticsCompanyName }} · 运单号 {{ order.shipment.trackingNo }}
         </div>
-        <div class="address muted">
-          收货地址：{{ order.receiverName }} {{ order.receiverPhone }} {{ order.receiverProvince }}{{ order.receiverCity }}{{ order.receiverDistrict }}{{ order.receiverDetail }}
+        <div class="address">
+          <AppIcon name="loc" />
+          <span>收货地址：{{ order.receiverName }} {{ order.receiverPhone }} {{ order.receiverProvince }}{{ order.receiverCity }}{{ order.receiverDistrict }}{{ order.receiverDetail }}</span>
         </div>
       </div>
 
       <div class="card section">
         <div class="section-title">{{ order.shopName }}</div>
-        <div v-for="it in order.items ?? []" :key="it.id" class="item-row">
+        <div v-for="it in order.items ?? []" :key="it.id" class="od-item">
           <div class="item-main">
             <div class="item-name">{{ it.spuName }}（{{ it.skuName }}）</div>
-            <div class="muted">¥{{ it.unitPrice }} × {{ it.quantity }}</div>
-            <div v-if="Number(it.refundedAmount) > 0" class="muted">已退款 ¥{{ it.refundedAmount }}</div>
+            <div class="muted item-meta">¥{{ it.unitPrice }} × {{ it.quantity }}</div>
+            <div v-if="Number(it.refundedAmount) > 0" class="muted item-meta">已退款 ¥{{ it.refundedAmount }}</div>
           </div>
           <div class="item-ops">
-            <div>¥{{ it.payAmount }}</div>
-            <el-button v-if="it.canReview" size="small" type="primary" plain @click="openReview(it)">评价</el-button>
-            <el-button v-if="it.canAfterSale" size="small" @click="openAfterSale(it)">申请售后</el-button>
+            <div class="item-pay">¥{{ it.payAmount }}</div>
+            <div class="ops-btns">
+              <el-button v-if="it.canReview" size="small" type="primary" plain @click="openReview(it)">评价</el-button>
+              <el-button v-if="it.canAfterSale" size="small" @click="openAfterSale(it)">申请售后</el-button>
+            </div>
           </div>
         </div>
-        <div class="amount-row"><span class="muted">商品金额</span><span>¥{{ order.itemAmount }}</span></div>
-        <div v-if="Number(order.promotionReduce) > 0" class="amount-row"><span class="muted">满减优惠</span><span class="discount">-¥{{ order.promotionReduce }}</span></div>
-        <div v-if="Number(order.couponDiscount) > 0" class="amount-row"><span class="muted">优惠券</span><span class="discount">-¥{{ order.couponDiscount }}</span></div>
-        <div class="amount-row total-row"><span>实付</span><span class="price">¥{{ order.payAmount }}</span></div>
-        <div v-if="Number(order.refundAmount) > 0" class="amount-row"><span class="muted">已退款</span><span>¥{{ order.refundAmount }}</span></div>
+        <div class="amounts">
+          <div class="amount-row"><span class="muted">商品金额</span><span>¥{{ order.itemAmount }}</span></div>
+          <div v-if="Number(order.promotionReduce) > 0" class="amount-row">
+            <span class="muted">满减优惠</span><span class="discount">-¥{{ order.promotionReduce }}</span>
+          </div>
+          <div v-if="Number(order.couponDiscount) > 0" class="amount-row">
+            <span class="muted">优惠券</span><span class="discount">-¥{{ order.couponDiscount }}</span>
+          </div>
+          <div class="amount-row total-row"><span>实付</span><span class="price">¥{{ order.payAmount }}</span></div>
+          <div v-if="Number(order.refundAmount) > 0" class="amount-row">
+            <span class="muted">已退款</span><span>¥{{ order.refundAmount }}</span>
+          </div>
+        </div>
       </div>
 
-      <div class="card section actions">
+      <div v-if="order.canCancel || order.canPay || order.canConfirm" class="card section actions">
         <el-button v-if="order.canCancel" @click="cancel">取消订单</el-button>
         <el-button v-if="order.canPay" type="primary" @click="goPay">去支付</el-button>
         <el-button v-if="order.canConfirm" type="success" @click="confirmReceive">确认收货</el-button>
@@ -45,10 +60,16 @@
 
       <div v-if="(order.afterSales ?? []).length" class="card section">
         <div class="section-title">售后记录</div>
-        <div v-for="a in order.afterSales" :key="a.id" class="after-sale-row" @click="router.push(`/after-sales/${a.afterSaleNo}`)">
+        <div
+          v-for="a in order.afterSales"
+          :key="a.id"
+          class="after-sale-row"
+          @click="router.push(`/after-sales/${a.afterSaleNo}`)"
+        >
           <span>{{ AFTER_SALE_TYPE[a.type] ?? a.type }}</span>
           <span class="muted">{{ AFTER_SALE_STATUS[a.status] ?? a.status }}</span>
-          <span>¥{{ a.refundAmount }}</span>
+          <span class="as-amount">¥{{ a.refundAmount }}</span>
+          <AppIcon name="chev" class="as-arrow" />
         </div>
       </div>
 
@@ -104,8 +125,17 @@
 import { onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { AFTER_SALE_STATUS, AFTER_SALE_TYPE, ApiError, ORDER_STATUS, formatTime, type OrderDetail, type OrderItem } from '@shop/shared'
+import {
+  AFTER_SALE_STATUS,
+  AFTER_SALE_TYPE,
+  ApiError,
+  ORDER_STATUS,
+  formatTime,
+  type OrderDetail,
+  type OrderItem,
+} from '@shop/shared'
 import { http } from '@/api/http'
+import AppIcon from '@/components/AppIcon.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -117,6 +147,19 @@ const reviewForm = reactive({ rating: 5, content: '' })
 const afterSaleVisible = ref(false)
 const afterSaleTarget = ref<OrderItem | null>(null)
 const afterSaleForm = reactive({ type: 'RETURN_REFUND', reason: '', description: '' })
+
+function statusClass(s: string) {
+  if (s === 'CANCELLED') {
+    return 'closed'
+  }
+  if (s === 'PENDING_PAY') {
+    return 'pending'
+  }
+  if (s === 'COMPLETED') {
+    return 'done'
+  }
+  return 'shipping'
+}
 
 async function load() {
   loading.value = true
@@ -203,7 +246,7 @@ async function submitAfterSale() {
       orderItemId: afterSaleTarget.value.id,
       type: afterSaleForm.type,
       reason: afterSaleForm.reason,
-      description: afterSaleForm.description
+      description: afterSaleForm.description,
     })
     ElMessage.success('售后申请已提交')
     afterSaleVisible.value = false
@@ -217,37 +260,83 @@ onMounted(load)
 </script>
 
 <style scoped>
-.section {
-  margin-bottom: 12px;
-}
-
-.section-title {
-  font-weight: 600;
-  margin-bottom: 8px;
+.od-hero {
+  border-top: 2px solid var(--brand);
 }
 
 .status-row {
   display: flex;
   align-items: center;
-  gap: 10px;
   flex-wrap: wrap;
+  gap: 10px;
+  font-size: var(--font-xs);
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  font-size: var(--font-xs);
+  font-weight: 700;
+}
+
+.status-pill.pending {
+  color: var(--color-warning);
+  background: rgba(217, 119, 6, 0.1);
+}
+
+.status-pill.shipping {
+  color: var(--brand);
+  background: var(--brand-light);
+}
+
+.status-pill.done {
+  color: var(--color-success);
+  background: rgba(22, 163, 74, 0.1);
+}
+
+.status-pill.closed {
+  color: var(--color-muted);
+  background: var(--surface-muted);
 }
 
 .shipment {
-  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 9px;
+  font-size: var(--font-sm);
   color: var(--color-success);
 }
 
 .address {
-  margin-top: 6px;
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  margin-top: 7px;
+  font-size: var(--font-sm);
+  line-height: 1.6;
+  color: var(--text-2);
 }
 
-.item-row {
+.address .app-icon {
+  margin-top: 3px;
+  color: var(--brand);
+}
+
+.od-item {
   display: flex;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
-  padding: 8px 0;
-  border-top: 1px solid var(--color-border);
+  padding: 10px 0;
+  border-top: 1px dashed var(--color-border);
+}
+
+.od-item:first-of-type {
+  border-top: 0;
+  padding-top: 0;
 }
 
 .item-main {
@@ -255,42 +344,107 @@ onMounted(load)
   min-width: 0;
 }
 
+.item-name {
+  font-size: var(--font-sm);
+  line-height: 1.5;
+}
+
+.item-meta {
+  margin-top: 2px;
+  font-size: var(--font-xs);
+}
+
 .item-ops {
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 4px;
+  gap: 6px;
+}
+
+.item-pay {
+  font-size: var(--font-sm);
+  font-weight: 700;
+  color: var(--brand);
+  font-variant-numeric: tabular-nums;
+}
+
+.ops-btns {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 5px;
+}
+
+.amounts {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border);
 }
 
 .amount-row {
   display: flex;
   justify-content: space-between;
+  gap: 10px;
   padding: 3px 0;
+  font-size: var(--font-xs);
+}
+
+.amount-row > span:last-child {
+  font-variant-numeric: tabular-nums;
+}
+
+.amount-row .discount {
+  color: var(--brand);
 }
 
 .total-row {
-  border-top: 1px solid var(--color-border);
-  margin-top: 6px;
+  margin-top: 4px;
   padding-top: 8px;
+  border-top: 1px solid var(--color-border);
+  font-size: var(--font-sm);
   font-weight: 600;
 }
 
-.discount {
-  color: var(--color-success);
+.total-row .price {
+  font-size: 18px;
+  font-weight: 800;
 }
 
 .actions {
   display: flex;
-  gap: 8px;
   flex-wrap: wrap;
+  gap: 8px;
 }
 
 .after-sale-row {
   display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 0;
-  border-top: 1px solid var(--color-border);
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  border-top: 1px dashed var(--color-border);
+  font-size: var(--font-sm);
   cursor: pointer;
+}
+
+.after-sale-row:first-of-type {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.after-sale-row:hover {
+  color: var(--brand);
+}
+
+.as-amount {
+  margin-left: auto;
+  color: var(--brand);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.as-arrow {
+  font-size: 11px;
+  color: var(--text-4);
 }
 </style>

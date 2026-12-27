@@ -1,33 +1,39 @@
 <template>
   <div class="auth-page">
-    <el-card class="auth-card">
-      <template #header>
-        <div class="auth-title">注册鲸鹿商城</div>
-      </template>
-      <el-form :model="form" label-position="top">
-        <el-form-item label="手机号">
-          <el-input v-model="form.phone" placeholder="11 位手机号" maxlength="11" />
-        </el-form-item>
-        <el-form-item label="验证码">
-          <div class="code-row">
-            <el-input v-model="form.code" placeholder="6 位验证码" />
-            <el-button :disabled="cooldown > 0" @click="sendCode">{{ cooldown > 0 ? `${cooldown}s` : '获取验证码' }}</el-button>
+    <div class="auth-box">
+      <div class="auth-brand">
+        <span class="logo-mark">鲸</span>
+        <span class="logo-text">鹿商城<small>JINGLU MALL</small></span>
+      </div>
+      <el-card class="auth-card" shadow="never">
+        <template #header>
+          <div class="auth-title">注册鲸鹿商城</div>
+        </template>
+        <el-form :model="form" label-position="top">
+          <el-form-item label="手机号">
+            <el-input v-model="form.phone" placeholder="11 位手机号" maxlength="11" />
+          </el-form-item>
+          <el-form-item label="验证码">
+            <div class="code-row">
+              <el-input v-model="form.code" placeholder="6 位验证码" />
+              <el-button :disabled="cooldown > 0" @click="sendCode">{{ cooldown > 0 ? `${cooldown}s` : '获取验证码' }}</el-button>
+            </div>
+            <div v-if="devCode" class="dev-code">开发模式验证码：{{ devCode }}（已自动填入）</div>
+          </el-form-item>
+          <el-form-item label="昵称">
+            <el-input v-model="form.nickname" placeholder="选填" />
+          </el-form-item>
+          <el-form-item label="密码">
+            <el-input v-model="form.password" type="password" show-password placeholder="至少 8 位，含字母和数字" />
+          </el-form-item>
+          <el-button type="primary" :loading="loading" style="width: 100%" @click="submit">注册</el-button>
+          <div class="auth-links">
+            <router-link to="/login">已有账号？去登录</router-link>
+            <router-link to="/">返回首页</router-link>
           </div>
-          <div v-if="devCode" class="dev-code">开发模式验证码：{{ devCode }}（已自动填入）</div>
-        </el-form-item>
-        <el-form-item label="昵称">
-          <el-input v-model="form.nickname" placeholder="选填" />
-        </el-form-item>
-        <el-form-item label="密码">
-          <el-input v-model="form.password" type="password" show-password placeholder="至少 8 位，含字母和数字" />
-        </el-form-item>
-        <el-button type="primary" :loading="loading" style="width: 100%" @click="submit">注册</el-button>
-        <div class="auth-links">
-          <router-link to="/login">已有账号？去登录</router-link>
-          <router-link to="/">返回首页</router-link>
-        </div>
-      </el-form>
-    </el-card>
+        </el-form>
+      </el-card>
+    </div>
   </div>
 </template>
 
@@ -99,21 +105,65 @@ onUnmounted(() => {
 <style scoped>
 .auth-page {
   min-height: 100vh;
+  padding: 16px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(160deg, #e0e7ff, #f5f7fb);
-  padding: 16px;
+  background: linear-gradient(160deg, var(--brand-soft), var(--color-bg));
+}
+
+.auth-box {
+  width: 100%;
+  max-width: 400px;
+}
+
+.auth-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.logo-mark {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: var(--brand);
+  color: var(--surface);
+  font-size: 21px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.logo-text {
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.5px;
+  color: var(--brand);
+}
+
+.logo-text small {
+  display: block;
+  margin-top: 4px;
+  font-size: 9.5px;
+  font-weight: 400;
+  letter-spacing: 2px;
+  color: var(--color-muted);
 }
 
 .auth-card {
-  width: 100%;
-  max-width: 380px;
+  border: 0;
+  border-radius: 12px;
+  box-shadow: var(--shadow-card);
 }
 
 .auth-title {
-  font-size: 18px;
-  font-weight: 600;
+  font-size: var(--font-lg);
+  font-weight: 700;
   text-align: center;
 }
 
@@ -125,7 +175,7 @@ onUnmounted(() => {
 
 .dev-code {
   margin-top: 6px;
-  font-size: 12px;
+  font-size: var(--font-xs);
   color: var(--color-success);
 }
 
@@ -133,7 +183,7 @@ onUnmounted(() => {
   display: flex;
   justify-content: space-between;
   margin-top: 12px;
-  font-size: 13px;
-  color: var(--color-primary);
+  font-size: var(--font-xs);
+  color: var(--brand);
 }
 </style>

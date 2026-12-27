@@ -1,5 +1,6 @@
 <template>
   <div class="page" v-loading="loading">
+    <div class="page-head"><h2>个人中心</h2><span>账号、地址与安全设置</span></div>
     <div class="card section user-card">
       <div class="avatar">{{ (auth.profile?.nickname ?? '用').slice(0, 1) }}</div>
       <div>
@@ -179,27 +180,20 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.section {
-  margin-bottom: 12px;
-}
-
-.section-title {
-  font-weight: 600;
-  margin-bottom: 8px;
-}
-
 .user-card {
   display: flex;
   align-items: center;
   gap: 12px;
+  border-top: 2px solid var(--brand);
 }
 
 .avatar {
   width: 48px;
   height: 48px;
   border-radius: 50%;
-  background: #dbeafe;
-  color: var(--color-primary);
+  background: var(--brand-light);
+  border: 1px solid rgba(225, 37, 27, 0.25);
+  color: var(--brand);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -208,49 +202,69 @@ onMounted(async () => {
 }
 
 .nickname {
-  font-size: 16px;
-  font-weight: 600;
+  font-size: var(--font-lg);
+  font-weight: 700;
 }
 
 .menu-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
   gap: 8px;
 }
 
 .menu-item {
-  padding: 12px;
+  padding: 12px 8px;
   text-align: center;
-  background: #f8fafc;
-  border-radius: 6px;
-  font-size: 14px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-size: var(--font-sm);
+  transition: border-color 0.18s, color 0.18s, background 0.18s;
+}
+
+.menu-item:hover {
+  border-color: rgba(225, 37, 27, 0.3);
+  background: var(--brand-soft);
+  color: var(--brand);
 }
 
 .address-item {
   display: flex;
   justify-content: space-between;
   gap: 10px;
-  padding: 8px 0;
-  border-top: 1px solid var(--color-border);
+  padding: 10px 0;
+  border-top: 1px dashed var(--color-border);
 }
 
 .address-item:first-of-type {
   border-top: none;
+  padding-top: 0;
 }
 
 .addr-ops {
   display: flex;
+  flex-shrink: 0;
   gap: 6px;
   align-items: center;
 }
 
 .small {
-  font-size: 12px;
+  font-size: var(--font-xs);
 }
 
 .region-row {
   display: flex;
   gap: 8px;
   width: 100%;
+}
+
+@media (max-width: 767px) {
+  .menu-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .address-item {
+    flex-wrap: wrap;
+  }
 }
 </style>

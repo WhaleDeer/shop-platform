@@ -1,21 +1,21 @@
 <template>
   <div class="page">
-    <div class="page-title">我的收藏</div>
-    <div v-loading="loading" class="product-grid">
-      <div v-for="f in list" :key="f.id" class="product-card">
-        <div class="thumb" @click="router.push(`/product/${f.spuId}`)">
-          <img v-if="f.mainImage" :src="f.mainImage" :alt="f.name" />
-          <span v-else>{{ f.name }}</span>
-        </div>
-        <div class="info">
-          <div class="name" @click="router.push(`/product/${f.spuId}`)">{{ f.name }}</div>
-          <div class="price">¥{{ f.minPrice }}</div>
-          <div class="muted ellipsis">{{ f.shopName }}</div>
-          <el-button size="small" @click="remove(f)">取消收藏</el-button>
-        </div>
-      </div>
+    <div class="page-head"><h2>我的收藏</h2><span v-if="list.length">共 {{ list.length }} 件商品</span></div>
+    <div v-if="loading && !list.length" class="product-grid">
+      <ProductCardSkeleton v-for="i in 8" :key="i" />
     </div>
-    <el-empty v-if="!loading && !list.length" description="还没有收藏商品" />
+    <div v-else-if="list.length" class="product-grid">
+      <ProductCard
+        v-for="f in list"
+        :key="f.id"
+        :product="toProduct(f)"
+        action-text="取消收藏"
+        @action="remove(f)"
+      />
+    </div>
+    <el-empty v-else-if="!loading" description="还没有收藏商品">
+      <el-button type="primary" @click="router.push('/search')">去逛逛</el-button>
+    </el-empty>
   </div>
 </template>
 
@@ -25,6 +25,8 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ApiError, type PageResult } from '@shop/shared'
 import { http } from '@/api/http'
+import ProductCard from '@/components/ProductCard.vue'
+import ProductCardSkeleton from '@/components/ProductCardSkeleton.vue'
 
 interface FavoriteRow {
   id: number
@@ -38,6 +40,16 @@ interface FavoriteRow {
 const router = useRouter()
 const list = ref<FavoriteRow[]>([])
 const loading = ref(false)
+
+function toProduct(f: FavoriteRow) {
+  return {
+    id: f.spuId,
+    name: f.name,
+    mainImage: f.mainImage,
+    minPrice: f.minPrice,
+    shopName: f.shopName,
+  }
+}
 
 async function load() {
   loading.value = true
@@ -62,11 +74,3 @@ async function remove(f: FavoriteRow) {
 
 onMounted(load)
 </script>
-
-<style scoped>
-.page-title {
-  font-size: 18px;
-  font-weight: 600;
-  margin-bottom: 12px;
-}
-</style>

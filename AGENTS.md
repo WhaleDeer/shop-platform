@@ -5,9 +5,9 @@
   - `common/`（ApiResponse/PageResult/ErrorCode/BizException/GlobalExceptionHandler/Audit+Aspect/OrderNoGenerator/MoneyUtils/Db）
   - `config/`（Security/MybatisPlus/Jackson/WebMvc/ConfigService）、`security/`（JwtService/JwtAuthFilter/AuthContext/AuthPrincipal）
   - 业务包：`auth` `user` `merchant` `catalog` `cart` `marketing` `trade` `payment` `erp` `admin` `file` `job`
-- `web/` — pnpm workspace：`packages/shared` + `apps/web-user`（5173，base `/`）+ `apps/web-admin`（5174，base `/admin/`）
+- `web/` — pnpm workspace：`packages/shared` + `apps/web-user`（5173，base `/`，京东风 UI：`styles/tokens.css` + `components/`）+ `apps/web-admin`（5174，base `/admin/`）
 - `deploy/` — `server.Dockerfile`、`web.Dockerfile`、`nginx/default.conf`、`deploy.sh`、`postgres/init/`
-- `docs/deploy.md` — 上线步骤；`docker-compose.yml` — 整栈编排
+- `docs/deploy.md` — 上线步骤；`docs/UI-SPEC.md` — 用户端 UI 令牌/组件/页面规范；`docker-compose.yml` — 整栈编排
 
 ## 技术栈
 - Java 21（`JAVA_HOME=D:\code\jdk21`）、Maven 3.9.16（`D:\code\maven\bin\mvn.cmd`）
@@ -45,4 +45,5 @@
 - 数据库结构以 `server/src/main/resources/db/migration/` 为准（V1 全量 + V2 after_sale）；改字段需新增迁移
 - 生产安全：prod profile 无任何默认口令/密钥（`SPRING_DATASOURCE_PASSWORD`/`SPRING_DATA_REDIS_PASSWORD`/`SHOP_JWT_SECRET`/`SHOP_SIM_SECRET`/`SHOP_ADMIN_PASSWORD` 必填，缺失即启动失败）；`.env.example` 必填项留空时 compose 拒绝启动；`DEMO_SEED` 默认 false；`application-dev.yml`/`application-test.yml` 才有本地默认口令
 - 密码：所有账号口令仅存 BCrypt 哈希（`account.password_hash`，60 字符 `$2a$10$...`，Spring `BCryptPasswordEncoder` 默认强度 10），登录 `matches` 校验；登录失败 5 次/10 分钟用 Redis 计数锁定；JWT 仅存浏览器 localStorage（access 2h + refresh 7d，refresh 以 jti 存 Redis 支持登出吊销）；短信验证码仅 dev/test 走 `expose-dev-code` 回传与日志，生产不写验证码日志，但真实短信通道尚未接入（上线注册前需接服务商）
+- 用户端 UI：京东风电商视觉；页面与组件只引用 `apps/web-user/src/styles/tokens.css` 变量（裸 hex 仅允许在该文件），通用商品卡/步进器/图标用 `apps/web-user/src/components/`，改动同步 `docs/UI-SPEC.md`
 - 禁止：`account_type` 列、真实支付渠道、用户余额提现、Tailwind/图表库

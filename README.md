@@ -20,10 +20,11 @@ shop-platform/
     src/test/java/com/shopplatform/  集成测试（连 shop_test + Redis）
   web/
     packages/shared/      共享 http（401 单飞 refresh）、token 存取、格式化、常量、类型
-    apps/web-user/        用户端商城（端口 5173，base /）
+    apps/web-user/        用户端商城（端口 5173，base /，京东风 UI：tokens.css + components/）
     apps/web-admin/       管理后台（端口 5174，base /admin/，按角色渲染商家/ERP/平台菜单）
   deploy/                 Dockerfile、Nginx 配置、deploy.sh、postgres 初始化脚本
   docs/deploy.md          服务器上线步骤（域名、HTTPS、备份、升级）
+  docs/UI-SPEC.md         用户端 UI 令牌、共享组件与页面规范
   docker-compose.yml      整栈编排
 ```
 

@@ -1,0 +1,68 @@
+# 用户端 UI 规范（web-user）
+
+鲸鹿商城用户端采用「京东风」多商户综合商城视觉：电商红主色、浅灰背景、白色卡片、高信息密度、强促销标签。样式全部走 `src/styles/tokens.css` 的 CSS 变量，裸 hex 只允许出现在该文件。
+
+## 1. 令牌
+
+源文件：`web/apps/web-user/src/styles/tokens.css`
+
+| 类别 | 变量 | 值 / 用途 |
+| --- | --- | --- |
+| 品牌 | `--brand` / `--brand-dark` | `#e1251b` / `#c81623`，主按钮、价格、选中态、链接 |
+| 浅底 | `--brand-light` / `--brand-soft` | `#fff1f0` / `#fff7f6`，标签、券面、价格区 |
+| 促销 | `--promo` | `#ff9500`，加入购物车、秒杀进度 |
+| 背景 | `--color-bg` / `--surface` / `--surface-muted` | `#f4f4f4` / `#ffffff` / `#f7f8fa` |
+| 文字 | `--color-text` / `--text-2` / `--color-muted` | `#222` / `#555` / `#888` |
+| 边框 | `--color-border` / `--color-border-strong` | `#f0f0f0` / `#e3e3e3` |
+| 圆角 | `--radius-sm` / `--radius-md` / `--radius-pill` | `2px` / `6px` / `999px` |
+| 字号 | `--font-xs` … `--font-xxl` | `12 / 13 / 14 / 16 / 20 / 28px` |
+| 阴影 | `--shadow-card` / `--shadow-bar` | 卡片 hover、底部吸底栏 |
+| 布局 | `--wrap` / `--tabbar-height` | `1200px` / `54px` |
+
+Element Plus 主题在 `:root` 映射为 `--el-color-primary` 等变量（主色、圆角、边框、文字色），页面中的 `el-button` / `el-input` / `el-tabs` / `el-pagination` 自动继承红色主题。
+
+## 2. 共享组件
+
+目录：`web/apps/web-user/src/components/`
+
+| 组件 | 用途与约定 |
+| --- | --- |
+| `AppIcon.vue` | 内联 SVG 图标（`name` 取 `search/cart/user/home/grid/heart/chev/ticket/clock/tag/list/shop/loc/shield/check/star`），颜色继承 `currentColor`，不引入图标库 |
+| `ProductCard.vue` | 商品卡：1:1 主图、秒杀角标、`券` 标签、两行标题、红色价格 + 划线原价、销量/店铺；可选 `seckill-price`、`coupon-eligible`、`action-text` |
+| `ProductCardSkeleton.vue` | 商品卡骨架屏，与 `.product-grid` 搭配使用 |
+| `QuantityStepper.vue` | 数量步进器，`v-model` 绑定数字，自动处理 min/max 与按钮禁用 |
+
+通用样式约定：
+
+- `.product-grid`：桌面 4 列、移动端 2 列。
+- `.sec-head` / `.section-title`：标题左侧 4px 红色竖条；`.section-title` 用于旧页面卡片标题。
+- `.tag-red`（券/秒杀）、`.tag-orange`（满减）。
+- 页面根容器用 `.page`；移动端底部留给固定 Tabbar 或吸底栏。
+
+## 3. 页面结构
+
+- **桌面外壳**（`layouts/UserLayout.vue`）：顶部工具条（登录状态/订单/购物车/领券/入驻）→ Logo + 搜索框（红色搜索按钮、热门搜索、购物车角标）→ 分类导航栏（全部商品分类红块 + 首页/秒杀/领券/全部商品/我的订单）。
+- **移动外壳**：红色顶栏（Logo + 搜索胶囊 + 购物车角标）+ 固定底部 4 项 Tabbar（首页/分类/购物车/我的）。`/product/*` 与 `/checkout` 不显示 Tabbar。
+- **首页**：分类面板 + 红色渐变 Banner + 用户/快捷入口；移动端快捷图标网格；限时秒杀（倒计时、进度、真实秒杀价）；领券中心（4 张可领券）；服务保障条；4/2 列推荐流。
+- **列表/搜索**：面包屑、搜索框、分类/价格筛选（移动端横向滑动）、排序条（综合/销量/价格/新品）、骨架屏、空态 + 重置。
+- **详情**：图集 + 右侧价格区（现价、秒杀/多规格标签、促销、适用优惠券、配送、服务）、SKU（缺货禁用）、数量、加入购物车/立即购买/收藏、店铺卡、Tab（介绍/规格/评价/售后）；移动端吸底购买栏。
+- **购物车**：店铺分组、全选、失效提示、数量步进、吸底结算栏（移动端位于 Tabbar 上方）。
+- **结算**：地址卡 + 店铺分组金额明细（满减、优惠券、应付）+ 桌面右侧订单摘要 / 移动端吸底提交栏。
+- **订单**：状态 Tabs、订单卡（店铺、商品、实付、操作）；详情页含状态、物流、地址、金额、售后、动态时间线。
+- **分类**：左侧一级类目 + 右侧二级网格，移动端一级类目横向滑动。
+- **次级页**：个人中心、优惠券/领券中心、钱包、收银台、售后、商家入驻、登录/注册统一使用令牌与卡片样式；登录/注册为品牌红渐变小卡片。
+
+## 4. 数据边界
+
+- 秒杀角标/秒杀价来自 `GET /seckills/active` 匹配 `spuId`。
+- 商品卡 `券` 标签来自 `GET /coupons/claimable` 的门槛与商家匹配；不伪造满减。
+- 满减活动无公开列表接口，仅在结算页按 `/orders/preview` 返回展示。
+- 商品销量取 `salesCount`，为 0 时不显示；订单列表占位图为商品首字，不伪造图片。
+- 不改后端接口与 `web-admin`；不引入新的 UI 组件库。
+
+## 5. 验证清单
+
+1. `cd web && pnpm --filter web-user exec vue-tsc --noEmit`
+2. `cd web && pnpm --filter web-user build`
+3. 根级 `pnpm typecheck` 因 `packages/shared` 无 tsconfig 会在 shared 阶段失败（既有配置问题，与用户端改动无关）；以 web-user 定向检查为准。
+4. 真实 dev 数据走查：首页 → 列表 → 详情 → 加购 → 购物车 → 结算 → 订单；375/390 与 1360 宽度无横向滚动；详情与结算页隐藏底部 Tabbar；吸底栏不遮挡末屏内容。
