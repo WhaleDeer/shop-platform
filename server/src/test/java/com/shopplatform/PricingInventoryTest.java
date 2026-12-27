@@ -141,6 +141,64 @@ class PricingInventoryTest extends BaseIntegrationTest {
     }
 
     @Test
+    void addingSkuCreatesDefaultWarehouseInventoryRow() {
+        long cat = createCategoryL2();
+        ShopFixture shop = createShop("SKU入库测试店", "sku_inv_owner");
+        String warehouse = createErpStaff(shop.merchantId(), "sku_inv_wh", "WAREHOUSE");
+
+        Map<String, Object> sku1 = new LinkedHashMap<>();
+        sku1.put("skuCode", "SKU-INV-1");
+        sku1.put("name", "默认规格");
+        sku1.put("specs", Map.of("颜色", "黑"));
+        sku1.put("price", "10.00");
+        sku1.put("warnStock", 0);
+        sku1.put("status", "ENABLE");
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("categoryId", cat);
+        body.put("name", "SKU 入库测试商品");
+        body.put("subtitle", "");
+        body.put("description", "");
+        body.put("images", List.of());
+        body.put("attrs", Map.of());
+        body.put("specDef", List.of());
+        body.put("skus", List.of(sku1));
+
+        ResponseEntity<Map> created = post("/api/merchant/products", body, shop.ownerToken());
+        assertEquals(200, created.getStatusCode().value(), String.valueOf(created.getBody()));
+        long spuId = ((Number) data(created).get("id")).longValue();
+        long firstSkuId = ((Number) db.row("SELECT id FROM sku WHERE sku_code = 'SKU-INV-1'").get("id")).longValue();
+        assertNotNull(db.row("SELECT id FROM inventory WHERE warehouse_id = ? AND sku_id = ?", shop.warehouseId(), firstSkuId));
+
+        // 已有商品追加一个无 id 的新 SKU，应自动生成默认仓 0 库存行
+        Map<String, Object> existing = new LinkedHashMap<>(sku1);
+        existing.put("id", firstSkuId);
+        Map<String, Object> sku2 = new LinkedHashMap<>();
+        sku2.put("skuCode", "SKU-INV-2");
+        sku2.put("name", "新增规格");
+        sku2.put("specs", Map.of("颜色", "白"));
+        sku2.put("price", "12.00");
+        sku2.put("warnStock", 0);
+        sku2.put("status", "ENABLE");
+        body.put("skus", List.of(existing, sku2));
+        ResponseEntity<Map> updated = put("/api/merchant/products/" + spuId, body, shop.ownerToken());
+        assertEquals(200, updated.getStatusCode().value(), String.valueOf(updated.getBody()));
+
+        Map<String, Object> secondSku = db.row("SELECT id FROM sku WHERE sku_code = 'SKU-INV-2'");
+        assertNotNull(secondSku);
+        long secondSkuId = ((Number) secondSku.get("id")).longValue();
+        Map<String, Object> inv = db.row("SELECT stock, locked_stock FROM inventory WHERE warehouse_id = ? AND sku_id = ?",
+                shop.warehouseId(), secondSkuId);
+        assertNotNull(inv, "新 SKU 应自动在默认仓生成库存记录");
+        assertEquals(0, ((Number) inv.get("stock")).intValue());
+
+        ResponseEntity<Map> adjust = post("/api/erp/inventory/adjust",
+                Map.of("warehouseId", shop.warehouseId(), "skuId", secondSkuId, "type", "OTHER_IN", "quantity", 5, "remark", "首次入库"), warehouse);
+        assertEquals(200, adjust.getStatusCode().value(), String.valueOf(adjust.getBody()));
+        assertEquals(5, ((Number) db.row("SELECT stock FROM inventory WHERE warehouse_id = ? AND sku_id = ?",
+                shop.warehouseId(), secondSkuId).get("stock")).intValue());
+    }
+
+    @Test
     void purchaseOrderReceiveFlowCompletes() {
         long cat = createCategoryL2();
         ShopFixture shop = createShop("采购测试店", "po_owner");

@@ -256,11 +256,19 @@ public class MerchantProductController {
             if (exists > 0) {
                 throw new BizException(ErrorCode.CONFLICT, "SKU 编码已存在: " + s.skuCode());
             }
-            db.insert("INSERT INTO sku (spu_id, merchant_id, sku_code, name, specs, price, status, image_url, warn_stock) "
+            long skuId = db.insert("INSERT INTO sku (spu_id, merchant_id, sku_code, name, specs, price, status, image_url, warn_stock) "
                             + "VALUES (?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?)",
                     spuId, merchantId, s.skuCode().trim(), s.name().trim(),
                     s.specs() == null ? "{}" : json(s.specs()), s.price(),
                     status, s.imageUrl(), s.warnStock() == null ? 0 : s.warnStock());
+            // 新 SKU 在默认仓生成 0 库存行，ERP 库存/采购/盘点才能看到并完成首次入库
+            Map<String, Object> warehouse = db.row(
+                    "SELECT id FROM warehouse WHERE merchant_id = ? AND is_default = true ORDER BY id LIMIT 1", merchantId);
+            if (warehouse != null) {
+                db.update("INSERT INTO inventory (warehouse_id, merchant_id, sku_id, stock, locked_stock) "
+                                + "VALUES (?, ?, ?, 0, 0) ON CONFLICT (warehouse_id, sku_id) DO NOTHING",
+                        warehouse.get("id"), merchantId, skuId);
+            }
         }
     }
 
