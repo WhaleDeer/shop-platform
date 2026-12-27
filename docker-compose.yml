@@ -76,8 +76,6 @@ services:
     container_name: shop-nginx
     environment:
       TZ: Asia/Shanghai
-    ports:
-      - "80:80"
     volumes:
       - ./deploy/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
       - uploads:/data/uploads:ro
@@ -90,7 +88,27 @@ services:
       retries: 5
     restart: unless-stopped
 
+  caddy:
+    image: caddy:2-alpine
+    container_name: shop-caddy
+    environment:
+      TZ: Asia/Shanghai
+      SHOP_DOMAIN: ${SHOP_DOMAIN:?请在 .env 填写 SHOP_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      nginx:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   pgdata:
   redisdata:
   uploads:
+  caddy_data:
+  caddy_config:

@@ -7,12 +7,18 @@ if [ ! -f .env ]; then
   exit 1
 fi
 
+DOMAIN=$(grep -E '^SHOP_DOMAIN=' .env | tail -1 | cut -d= -f2- | tr -d '\r')
+if [ -z "$DOMAIN" ]; then
+  echo "缺少 SHOP_DOMAIN，请在 .env 填写对外域名" >&2
+  exit 1
+fi
+
 docker compose up -d --build
 
 echo "等待服务就绪..."
 for _ in $(seq 1 60); do
-  if curl -fsS http://localhost/api/health >/dev/null 2>&1; then
-    echo "部署成功：http://localhost/api/health"
+  if curl -fsS --resolve "${DOMAIN}:443:127.0.0.1" "https://${DOMAIN}/api/health" >/dev/null 2>&1; then
+    echo "部署成功：https://${DOMAIN}/api/health"
     exit 0
   fi
   sleep 3
