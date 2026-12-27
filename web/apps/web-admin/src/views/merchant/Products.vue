@@ -27,6 +27,11 @@
       </el-table-column>
       <el-table-column prop="skuCount" label="SKU 数" width="90" />
       <el-table-column prop="totalStock" label="总库存" width="90" />
+      <el-table-column label="默认仓可售" width="120">
+        <template #default="{ row }">
+          <span :class="{ 'stock-zero': Number(row.defaultStock ?? 0) <= 0 }">{{ row.defaultStock ?? 0 }}</span>
+        </template>
+      </el-table-column>
       <el-table-column prop="salesCount" label="销量" width="80" />
       <el-table-column label="状态" width="100">
         <template #default="{ row }">
@@ -36,7 +41,7 @@
       <el-table-column label="操作" width="200">
         <template #default="{ row }">
           <el-button size="small" @click="router.push(`/merchant/products/${row.id}`)">编辑</el-button>
-          <el-button v-if="row.status !== 'ON_SALE'" size="small" type="success" @click="publish(row)">上架</el-button>
+          <el-button v-if="row.status !== 'ON_SALE'" size="small" type="success" :loading="publishingId === row.id" :disabled="publishingId !== null" @click="publish(row)">上架</el-button>
           <el-button v-else size="small" type="warning" @click="offSale(row)">下架</el-button>
         </template>
       </el-table-column>
@@ -64,6 +69,7 @@ const router = useRouter()
 const list = ref<SpuItem[]>([])
 const total = ref(0)
 const loading = ref(false)
+const publishingId = ref<number | null>(null)
 const query = reactive({ keyword: '', status: '', page: 1, pageSize: 10 })
 
 function statusLabel(s: string) {
@@ -89,12 +95,18 @@ function search() {
 }
 
 async function publish(row: SpuItem) {
+  if (publishingId.value !== null) {
+    return
+  }
+  publishingId.value = row.id
   try {
     await http.post(`/merchant/products/${row.id}/publish`)
     ElMessage.success('已上架')
     await load()
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '上架失败')
+  } finally {
+    publishingId.value = null
   }
 }
 
@@ -115,6 +127,13 @@ async function offSale(row: SpuItem) {
 
 onMounted(load)
 </script>
+
+<style scoped>
+.stock-zero {
+  color: #dc2626;
+  font-weight: 600;
+}
+</style>
 
 <style scoped>
 .thumb-mini {

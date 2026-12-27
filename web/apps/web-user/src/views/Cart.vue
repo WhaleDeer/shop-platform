@@ -85,11 +85,13 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { ApiError, formatMoney, type CartItem } from '@shop/shared'
 import { http } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
+import { useCartStore } from '@/stores/cart'
 import QuantityStepper from '@/components/QuantityStepper.vue'
 
 const router = useRouter()
 const auth = useAuthStore()
-const items = ref<CartItem[]>([])
+const cart = useCartStore()
+const items = computed(() => cart.items)
 const loading = ref(false)
 
 function saleable(item: CartItem) {
@@ -117,7 +119,7 @@ const totalAmount = computed(() => checkedItems.value.reduce((sum, i) => sum + N
 async function load() {
   loading.value = true
   try {
-    items.value = await http.get<CartItem[]>('/cart')
+    await cart.load(true)
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '加载失败')
   } finally {
@@ -126,9 +128,10 @@ async function load() {
 }
 
 async function toggleChecked(item: CartItem, value: string | number | boolean) {
+  const checked = Boolean(value)
   try {
-    await http.put(`/cart/items/${item.id}`, { checked: Boolean(value) })
-    item.checked = Boolean(value)
+    await http.put(`/cart/items/${item.id}`, { checked })
+    cart.updateItem(item.id, { checked })
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '操作失败')
   }
@@ -146,7 +149,7 @@ async function toggleAll(event: Event) {
   }
   try {
     await Promise.all(list.map((item) => http.put(`/cart/items/${item.id}`, { checked })))
-    list.forEach((item) => { item.checked = checked })
+    list.forEach((item) => cart.updateItem(item.id, { checked }))
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '操作失败')
     await load()
@@ -159,7 +162,7 @@ async function changeQty(item: CartItem, value: number | undefined) {
   }
   try {
     await http.put(`/cart/items/${item.id}`, { quantity: value })
-    item.quantity = value
+    cart.updateItem(item.id, { quantity: value })
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '操作失败')
     await load()
@@ -174,7 +177,7 @@ async function remove(item: CartItem) {
   }
   try {
     await http.delete(`/cart/items/${item.id}`)
-    items.value = items.value.filter((i) => i.id !== item.id)
+    cart.removeItem(item.id)
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '删除失败')
   }

@@ -1,10 +1,18 @@
 <script setup lang="ts">
+import { watch } from 'vue'
+
 const props = withDefaults(defineProps<{ modelValue: number; min?: number; max?: number }>(), {
   min: 1,
   max: 99,
 })
 
 const emit = defineEmits<{ (e: 'update:modelValue', value: number): void }>()
+
+watch(() => props.max, (max) => {
+  if (props.modelValue > max) {
+    emit('update:modelValue', Math.max(props.min, max))
+  }
+})
 
 function step(dir: number) {
   const next = Math.min(props.max, Math.max(props.min, props.modelValue + dir))

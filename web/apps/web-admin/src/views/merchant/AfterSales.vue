@@ -47,6 +47,20 @@
         <el-descriptions-item label="退款金额">{{ formatMoney(detail.refundAmount) }}</el-descriptions-item>
         <el-descriptions-item label="原因">{{ detail.reason }}</el-descriptions-item>
         <el-descriptions-item label="说明">{{ detail.description ?? '-' }}</el-descriptions-item>
+        <el-descriptions-item label="凭证图片">
+          <div v-if="detail.images?.length" class="as-images">
+            <el-image
+              v-for="(img, idx) in detail.images"
+              :key="idx"
+              :src="img"
+              :preview-src-list="detail.images"
+              :initial-index="idx"
+              fit="cover"
+              class="as-image"
+            />
+          </div>
+          <span v-else>-</span>
+        </el-descriptions-item>
         <el-descriptions-item label="退货物流">{{ detail.returnCompany ? `${detail.returnCompany} ${detail.returnTrackingNo}` : '-' }}</el-descriptions-item>
         <el-descriptions-item label="拒绝原因">{{ detail.rejectReason ?? '-' }}</el-descriptions-item>
       </el-descriptions>
@@ -75,6 +89,7 @@ interface AfterSaleRow {
   returnCompany: string | null
   returnTrackingNo: string | null
   rejectReason: string | null
+  images?: string[]
 }
 
 const list = ref<AfterSaleRow[]>([])
@@ -161,3 +176,18 @@ async function confirmReceived(row: AfterSaleRow) {
 
 onMounted(load)
 </script>
+
+<style scoped>
+.as-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.as-image {
+  width: 56px;
+  height: 56px;
+  border-radius: 4px;
+  cursor: zoom-in;
+}
+</style>

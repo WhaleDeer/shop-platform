@@ -56,7 +56,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { onMounted, onUnmounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { ApiError, PAYMENT_STATUS, WALLET_TXN_TYPE, formatTime, type PageResult } from '@shop/shared'
 import { http } from '@/api/http'
@@ -103,13 +103,18 @@ async function loadTransactions() {
 }
 
 async function createRecharge() {
-  if (!amount.value) {
-    ElMessage.warning('请输入充值金额')
+  const value = amount.value.trim()
+  if (!/^\d+(\.\d{1,2})?$/.test(value) || Number(value) < 0.01 || Number(value) > 50000) {
+    ElMessage.warning('请输入 0.01 - 50000 之间的金额，最多两位小数')
     return
   }
+  if (creating.value) {
+    return
+  }
+  stopPolling()
   creating.value = true
   try {
-    const data = await http.post<RechargeRow>('/user/wallet/recharges', { amount: amount.value, channel: channel.value })
+    const data = await http.post<RechargeRow>('/user/wallet/recharges', { amount: value, channel: channel.value })
     rechargeNo.value = data.rechargeNo
     rechargeAmount.value = data.amount
     rechargeStatus.value = 'PENDING'
@@ -121,6 +126,9 @@ async function createRecharge() {
 }
 
 async function simulate(result: 'SUCCESS' | 'FAIL') {
+  if (!rechargeNo.value || simBusy.value) {
+    return
+  }
   simBusy.value = true
   try {
     await http.post('/pay/sim/trades', { bizType: 'RECHARGE', bizNo: rechargeNo.value, result })
@@ -181,6 +189,10 @@ onMounted(async () => {
   } finally {
     loading.value = false
   }
+})
+
+onUnmounted(() => {
+  stopPolling()
 })
 </script>
 

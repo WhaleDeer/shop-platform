@@ -5,7 +5,7 @@
         <el-input v-model="form.shopName" />
       </el-form-item>
       <el-form-item label="店铺 Logo">
-        <el-input v-model="form.logoUrl" placeholder="图片 URL" />
+        <ImageUploader v-model="form.logoUrl" trigger-text="上传 Logo" tip="建议正方形图片，支持 jpg / png / webp，单张不超过 5MB" />
       </el-form-item>
       <el-form-item label="联系人">
         <el-input v-model="form.contactName" />
@@ -42,6 +42,7 @@ import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { ApiError, MERCHANT_STATUS } from '@shop/shared'
 import { http } from '@/api/http'
+import ImageUploader from '@/components/ImageUploader.vue'
 
 interface MerchantProfile {
   shopName: string

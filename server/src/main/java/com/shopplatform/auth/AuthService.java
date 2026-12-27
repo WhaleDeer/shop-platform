@@ -200,6 +200,7 @@ public class AuthService {
         Map<String, Object> staff = db.row(
                 "SELECT ms.merchant_id, m.shop_name, m.status AS merchant_status, m.open_status, ms.dept, ms.staff_role, ms.status AS staff_status "
                         + "FROM merchant_staff ms JOIN merchant m ON m.id = ms.merchant_id WHERE ms.account_id = ?", accountId);
+        result.put("merchantStatus", staff == null ? null : staff.get("merchantStatus"));
         boolean backendVisible = staff != null
                 && ("APPROVED".equals(staff.get("merchantStatus")) || "FROZEN".equals(staff.get("merchantStatus")));
         if (backendVisible) {

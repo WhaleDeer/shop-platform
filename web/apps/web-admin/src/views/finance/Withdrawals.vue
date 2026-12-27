@@ -34,7 +34,7 @@
       </el-form>
       <template #footer>
         <el-button @click="applyVisible = false">取消</el-button>
-        <el-button type="primary" @click="submit">提交申请</el-button>
+        <el-button type="primary" :loading="submitting" :disabled="submitting" @click="submit">提交申请</el-button>
       </template>
     </el-dialog>
   </div>
@@ -63,6 +63,7 @@ const total = ref(0)
 const page = ref(1)
 const loading = ref(false)
 const applyVisible = ref(false)
+const submitting = ref(false)
 const form = reactive({ amount: '', bankName: '', accountName: '', accountNo: '' })
 
 async function load() {
@@ -84,13 +85,35 @@ function openApply() {
 }
 
 async function submit() {
+  if (submitting.value) {
+    return
+  }
+  const amount = form.amount.trim()
+  if (!/^\d+(\.\d{1,2})?$/.test(amount) || Number(amount) < 1) {
+    ElMessage.warning('请输入不低于 1.00 元且最多两位小数的提现金额')
+    return
+  }
+  const bankName = form.bankName.trim()
+  const accountName = form.accountName.trim()
+  const accountNo = form.accountNo.trim()
+  if (!bankName || !accountName || !accountNo) {
+    ElMessage.warning('请填写完整的银行名称、账户名和银行账号')
+    return
+  }
+  if (!/^\d{6,32}$/.test(accountNo)) {
+    ElMessage.warning('银行账号应为 6-32 位数字')
+    return
+  }
+  submitting.value = true
   try {
-    await http.post('/finance/withdrawals', { ...form })
+    await http.post('/finance/withdrawals', { amount, bankName, accountName, accountNo })
     ElMessage.success('提现申请已提交')
     applyVisible.value = false
     await load()
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '提交失败')
+  } finally {
+    submitting.value = false
   }
 }
 

@@ -44,6 +44,7 @@ interface UserCoupon {
   discountRate: string | null
   shopName: string | null
   expireAt: string
+  couponStatus?: string
 }
 
 const router = useRouter()
@@ -55,7 +56,10 @@ async function load() {
   loading.value = true
   try {
     const data = await http.get<PageResult<UserCoupon>>('/user/coupons/mine', { params: { status: status.value, pageSize: 100 } })
-    list.value = data.list
+    const now = Date.now()
+    list.value = status.value === 'UNUSED'
+      ? data.list.filter((c) => new Date(c.expireAt).getTime() > now && (!c.couponStatus || c.couponStatus === 'ACTIVE'))
+      : data.list
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '加载失败')
   } finally {

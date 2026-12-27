@@ -82,11 +82,11 @@
                 :key="s.id"
                 type="button"
                 class="sku-btn"
-                :class="{ active: selectedSkuId === s.id, disabled: (s.availableStock ?? 0) <= 0 }"
-                :disabled="(s.availableStock ?? 0) <= 0"
+                :class="{ active: selectedSkuId === s.id, disabled: (s.availableStock ?? 0) <= 0 || (!!detail.seckill && s.id !== detail.seckill.skuId) }"
+                :disabled="(s.availableStock ?? 0) <= 0 || (!!detail.seckill && s.id !== detail.seckill.skuId)"
                 @click="selectedSkuId = s.id"
               >
-                {{ s.name }}<span v-if="(s.availableStock ?? 0) <= 0" class="sku-out">缺货</span>
+                {{ s.name }}<span v-if="(s.availableStock ?? 0) <= 0" class="sku-out">缺货</span><span v-else-if="detail.seckill && s.id !== detail.seckill.skuId" class="sku-out">不参与秒杀</span>
               </button>
             </div>
           </div>
@@ -98,7 +98,7 @@
 
           <div class="d-actions">
             <template v-if="detail.seckill">
-              <button type="button" class="btn-buy" @click="openSeckill">立即抢购</button>
+              <button type="button" class="btn-buy" :disabled="!canBuy || seckillSoldOut" @click="openSeckill">{{ seckillSoldOut ? '已抢光' : '立即抢购' }}</button>
             </template>
             <template v-else>
               <button type="button" class="btn-cart" :disabled="!canBuy" @click="addToCart(false)">
@@ -123,7 +123,7 @@
             <div class="shop-logo">{{ (detail.shop?.shopName ?? detail.shopName ?? '店').slice(0, 1) }}</div>
             <div class="shop-meta">
               <strong>{{ detail.shop?.shopName ?? detail.shopName }}</strong>
-              <p>{{ detail.shop?.notice || detail.shop?.description || '多商户精选店铺' }}</p>
+              <p>{{ detail.shop?.notice || detail.shop?.description || '精选好店' }}</p>
             </div>
           </div>
         </div>
@@ -194,7 +194,7 @@
         </div>
         <div class="m-buy-btns">
           <template v-if="detail.seckill">
-            <button type="button" class="m-btn buy" @click="openSeckill">立即抢购</button>
+            <button type="button" class="m-btn buy" :disabled="!canBuy || seckillSoldOut" @click="openSeckill">{{ seckillSoldOut ? '已抢光' : '立即抢购' }}</button>
           </template>
           <template v-else>
             <button type="button" class="m-btn cart" :disabled="!canBuy" @click="addToCart(false)">加入购物车</button>
@@ -227,7 +227,7 @@
         </el-form>
         <template #footer>
           <el-button @click="seckillVisible = false">取消</el-button>
-          <el-button type="danger" :loading="seckillLoading" @click="submitSeckill">确认抢购</el-button>
+          <el-button type="danger" :loading="seckillLoading" :disabled="seckillSoldOut" @click="submitSeckill">确认抢购</el-button>
         </template>
       </el-dialog>
     </template>
@@ -241,6 +241,7 @@ import { ElMessage } from 'element-plus'
 import { ApiError, formatMoney, formatTime, type AddressItem, type PageResult, type SkuItem, type SpuItem } from '@shop/shared'
 import { http } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
+import { useCartStore } from '@/stores/cart'
 import AppIcon from '@/components/AppIcon.vue'
 import QuantityStepper from '@/components/QuantityStepper.vue'
 
@@ -290,6 +291,7 @@ interface ClaimableCoupon {
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
+const cart = useCartStore()
 const detail = ref<ProductDetail | null>(null)
 const loading = ref(false)
 const selectedSkuId = ref<number | undefined>(undefined)
@@ -308,6 +310,17 @@ const detailTab = ref<'desc' | 'specs' | 'reviews' | 'service'>('desc')
 
 const selectedSku = computed(() => detail.value?.skus.find((s) => s.id === selectedSkuId.value))
 const canBuy = computed(() => (selectedSku.value?.availableStock ?? 0) > 0)
+const seckillSoldOut = computed(() => {
+  const s = detail.value?.seckill
+  return !!s && seckillRemaining.value <= 0
+})
+
+watch(selectedSku, (sku) => {
+  const max = Math.max(1, sku?.availableStock ?? 1)
+  if (quantity.value > max) {
+    quantity.value = max
+  }
+})
 const currentPrice = computed(() => {
   if (detail.value?.seckill) {
     return detail.value.seckill.seckillPrice
@@ -413,12 +426,17 @@ async function addToCart(buyNow: boolean) {
   if (!requireLogin() || !selectedSkuId.value) {
     return
   }
+  if (buyNow) {
+    await router.push({
+      path: '/checkout',
+      query: { skuId: String(selectedSkuId.value), quantity: String(quantity.value) },
+    })
+    return
+  }
   try {
     await http.post('/cart/items', { skuId: selectedSkuId.value, quantity: quantity.value })
     ElMessage.success('已加入购物车')
-    if (buyNow) {
-      await router.push('/cart')
-    }
+    await cart.load(true)
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '操作失败')
   }
@@ -445,6 +463,10 @@ async function openSeckill() {
   if (!requireLogin()) {
     return
   }
+  if (seckillSoldOut.value) {
+    ElMessage.warning('秒杀商品已抢光')
+    return
+  }
   try {
     addresses.value = await http.get<AddressItem[]>('/user/addresses')
     const def = addresses.value.find((a) => a.isDefault) ?? addresses.value[0]
@@ -459,6 +481,10 @@ async function openSeckill() {
 async function submitSeckill() {
   if (!detail.value?.seckill || !seckillAddressId.value) {
     ElMessage.warning('请选择收货地址')
+    return
+  }
+  if (seckillSoldOut.value) {
+    ElMessage.warning('秒杀商品已抢光')
     return
   }
   seckillLoading.value = true

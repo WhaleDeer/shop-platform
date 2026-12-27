@@ -3,7 +3,7 @@
     <header class="desktop-header">
       <div class="util-bar">
         <div class="wrap">
-          <div>鲸鹿商城 · 多商户精选好物</div>
+          <div>鲸鹿商城 · 品质好物</div>
           <div class="util-links">
             <template v-if="auth.isLogin">
               <span>你好，{{ auth.profile?.nickname || auth.profile?.loginName }}</span>
@@ -53,7 +53,7 @@
             <router-link to="/search" active-class="nav-active">全部商品</router-link>
             <router-link to="/orders" active-class="nav-active">我的订单</router-link>
           </nav>
-          <span class="nav-right">多商户平台 · 正品保障</span>
+          <span class="nav-right">正品保障 · 极速退款</span>
         </div>
       </div>
     </header>
@@ -93,14 +93,15 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import { http } from '@/api/http'
+import { useCartStore } from '@/stores/cart'
 import AppIcon from '@/components/AppIcon.vue'
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
+const cart = useCartStore()
 const keyword = ref('')
-const cartCount = ref(0)
+const cartCount = computed(() => cart.count)
 const hotwords = ['降噪耳机', '华为', '连衣裙', '空气炸锅', '咖啡']
 
 const showTabs = computed(() => !route.path.startsWith('/product/') && !route.path.startsWith('/checkout'))
@@ -114,24 +115,21 @@ function doSearch() {
 
 async function logout() {
   await auth.logout()
-  cartCount.value = 0
+  cart.reset()
   router.push('/')
 }
 
-async function refreshCartCount() {
-  if (!auth.isLogin) {
-    cartCount.value = 0
+watch(() => auth.isLogin, (login) => {
+  if (!login) {
+    cart.reset()
     return
   }
-  try {
-    const items = await http.get<{ quantity: number }[]>('/cart')
-    cartCount.value = items.reduce((sum, item) => sum + item.quantity, 0)
-  } catch {
-    // 购物车角标失败不影响页面
+  if (!cart.loaded) {
+    cart.load().catch(() => {
+      // 购物车角标失败不影响页面
+    })
   }
-}
-
-watch(() => route.fullPath, refreshCartCount, { immediate: true })
+}, { immediate: true })
 </script>
 
 <style scoped>

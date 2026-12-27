@@ -18,7 +18,7 @@
           </el-form-item>
           <el-button type="primary" :loading="loading" style="width: 100%" @click="submit">登录</el-button>
           <div class="auth-links">
-            <router-link to="/register">没有账号？去注册</router-link>
+            <router-link :to="{ path: '/register', query: route.query.redirect ? { redirect: route.query.redirect } : {} }">没有账号？去注册</router-link>
             <router-link to="/">返回首页</router-link>
           </div>
         </el-form>
@@ -49,7 +49,8 @@ async function submit() {
   try {
     await auth.login(form.loginName.trim(), form.password)
     ElMessage.success('登录成功')
-    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/'
+    const raw = route.query.redirect
+    const redirect = typeof raw === 'string' && raw.startsWith('/') && !raw.startsWith('//') ? raw : '/'
     await router.replace(redirect)
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '登录失败')

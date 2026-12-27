@@ -36,7 +36,7 @@
           </div>
           <div v-for="it in g.items" :key="it.skuId" class="co-item">
             <div class="co-item-img">
-              <img v-if="skuImage(it.skuId)" :src="skuImage(it.skuId) || undefined" :alt="it.spuName">
+              <img v-if="it.skuImage || skuImage(it.skuId)" :src="(it.skuImage || skuImage(it.skuId)) || undefined" :alt="it.spuName">
               <span v-else>{{ it.spuName.slice(0, 2) }}</span>
             </div>
             <div class="co-item-info">
@@ -59,6 +59,7 @@
                 clearable
                 size="small"
                 class="coupon-select"
+                @change="onCouponChange(g)"
               >
                 <el-option
                   v-for="c in couponsFor(g)"
@@ -102,7 +103,7 @@
     <el-dialog v-model="addressDialog" title="新增收货地址" width="92%" style="max-width: 460px">
       <el-form :model="addrForm" label-position="top">
         <el-form-item label="收货人"><el-input v-model="addrForm.receiver" /></el-form-item>
-        <el-form-item label="手机号"><el-input v-model="addrForm.phone" maxlength="11" /></el-form-item>
+        <el-form-item label="手机号"><el-input v-model="addrForm.phone" maxlength="11" placeholder="11 位手机号" /></el-form-item>
         <el-form-item label="省 / 市 / 区">
           <div class="region-row">
             <el-input v-model="addrForm.province" placeholder="省" />
@@ -115,7 +116,7 @@
       </el-form>
       <template #footer>
         <el-button @click="addressDialog = false">取消</el-button>
-        <el-button type="primary" @click="createAddress">保存</el-button>
+        <el-button type="primary" :loading="addressSaving" @click="createAddress">保存</el-button>
       </template>
     </el-dialog>
   </div>
@@ -123,16 +124,18 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ApiError, type AddressItem, type CartItem, type PageResult } from '@shop/shared'
 import { http } from '@/api/http'
+import { useCartStore } from '@/stores/cart'
 import AppIcon from '@/components/AppIcon.vue'
 
 interface PreviewItem {
   skuId: number
   spuName: string
   skuName: string
+  skuImage?: string | null
   itemAmount: string
   quantity: number
 }
@@ -163,11 +166,21 @@ interface CouponItem {
   discountAmount: string | null
   discountRate: string | null
   maxDiscountAmount: string | null
+  expireAt?: string
+  couponStatus?: string
 }
 
+const route = useRoute()
 const router = useRouter()
+const cart = useCartStore()
+const buyNowSkuId = computed(() => {
+  const n = Number(route.query.skuId)
+  return Number.isInteger(n) && n > 0 ? n : null
+})
+const buyNowQty = computed(() => Math.max(1, Math.floor(Number(route.query.quantity) || 1)))
 const loading = ref(false)
 const submitting = ref(false)
+const addressSaving = ref(false)
 const cartItems = ref<CartItem[]>([])
 const groups = ref<PreviewGroup[]>([])
 const addresses = ref<AddressItem[]>([])
@@ -180,9 +193,39 @@ const addrForm = reactive({ receiver: '', phone: '', province: '', city: '', dis
 const goodsTotal = computed(() => groups.value.reduce((sum, g) => sum + Number(g.itemAmount), 0).toFixed(2))
 const discountTotal = computed(() => (Number(goodsTotal.value) - Number(totalPayable.value)).toFixed(2))
 
+function selectedByOtherGroup(couponId: number, merchantId: number) {
+  return groups.value.some((o) => o.merchantId !== merchantId && couponSelection[o.merchantId] === couponId)
+}
+
+function onCouponChange(g: PreviewGroup) {
+  const id = couponSelection[g.merchantId]
+  if (!id) {
+    return
+  }
+  const chosen = coupons.value.find((x) => x.id === id)
+  if (chosen && chosen.merchantId === null) {
+    // 平台券全店通用且只能使用一次：选中后清掉其他分组上的同一张券
+    for (const o of groups.value) {
+      if (o.merchantId !== g.merchantId && couponSelection[o.merchantId] === id) {
+        delete couponSelection[o.merchantId]
+      }
+    }
+  }
+}
+
 function couponsFor(g: PreviewGroup) {
+  const now = Date.now()
   return coupons.value.filter((c) => {
+    if (c.couponStatus && c.couponStatus !== 'ACTIVE') {
+      return false
+    }
+    if (c.expireAt && new Date(c.expireAt).getTime() <= now) {
+      return false
+    }
     if (c.merchantId !== null && c.merchantId !== g.merchantId) {
+      return false
+    }
+    if (c.merchantId === null && selectedByOtherGroup(c.id, g.merchantId)) {
       return false
     }
     return Number(c.thresholdAmount) <= Number(g.itemAmount)
@@ -196,7 +239,7 @@ function couponLabel(c: CouponItem) {
   return `${c.name}（${Number(c.discountRate) * 10}折）`
 }
 
-function couponDiscountFor(g: PreviewGroup): number {
+function couponDiscountCents(g: PreviewGroup): number {
   const couponId = couponSelection[g.merchantId]
   if (!couponId) {
     return 0
@@ -205,25 +248,32 @@ function couponDiscountFor(g: PreviewGroup): number {
   if (!c) {
     return 0
   }
-  const itemAmount = Number(g.itemAmount)
-  let discount = 0
+  const itemCents = Math.round(Number(g.itemAmount) * 100)
+  let rawCents = 0
   if (c.type === 'FIXED') {
-    discount = Number(c.discountAmount ?? 0)
+    rawCents = Math.max(0, Math.round(Number(c.discountAmount ?? 0) * 100))
   } else {
-    discount = Math.round(itemAmount * (1 - Number(c.discountRate)) * 100) / 100
+    const rateBp = Math.round(Number(c.discountRate ?? 0) * 10000)
+    rawCents = Math.floor((itemCents * (10000 - rateBp) + 5000) / 10000)
     if (c.maxDiscountAmount) {
-      discount = Math.min(discount, Number(c.maxDiscountAmount))
+      rawCents = Math.min(rawCents, Math.round(Number(c.maxDiscountAmount) * 100))
     }
   }
-  return Math.max(0, discount)
+  const promo = Math.round(Number(g.promotionReduce) * 100)
+  const maxDiscountCents = Math.max(0, itemCents - 1)
+  return Math.min(Math.max(0, rawCents), Math.max(0, maxDiscountCents - promo))
+}
+
+function couponDiscountFor(g: PreviewGroup): number {
+  return couponDiscountCents(g) / 100
 }
 
 function groupPayable(g: PreviewGroup): string {
-  const itemAmount = Number(g.itemAmount)
-  const promo = Number(g.promotionReduce)
-  const maxDiscount = Math.max(0, itemAmount - 0.01)
-  const totalDiscount = Math.min(promo + couponDiscountFor(g), maxDiscount)
-  return (itemAmount - totalDiscount).toFixed(2)
+  const itemCents = Math.round(Number(g.itemAmount) * 100)
+  const promo = Math.round(Number(g.promotionReduce) * 100)
+  const maxDiscountCents = Math.max(0, itemCents - 1)
+  const totalDiscount = Math.min(promo + couponDiscountCents(g), maxDiscountCents)
+  return ((itemCents - totalDiscount) / 100).toFixed(2)
 }
 
 const totalPayable = computed(() => groups.value.reduce((sum, g) => sum + Number(groupPayable(g)), 0).toFixed(2))
@@ -232,30 +282,44 @@ function skuImage(skuId: number): string | null {
   return cartItems.value.find((item) => item.skuId === skuId)?.skuImage ?? null
 }
 
-async function loadAddresses() {
+async function loadAddresses(preferId?: number) {
   addresses.value = await http.get<AddressItem[]>('/user/addresses')
-  const def = addresses.value.find((a) => a.isDefault) ?? addresses.value[0]
+  const preferred = preferId ? addresses.value.find((a) => a.id === preferId) : undefined
+  const def = preferred ?? addresses.value.find((a) => a.isDefault) ?? addresses.value[0]
   selectedAddressId.value = def?.id
+}
+
+async function loadCoupons() {
+  const mine = await http.get<PageResult<CouponItem>>('/user/coupons/mine', { params: { status: 'UNUSED', pageSize: 100 } })
+  coupons.value = mine.list
 }
 
 async function load() {
   loading.value = true
   try {
-    const all = await http.get<CartItem[]>('/cart')
-    cartItems.value = all.filter((i) => i.checked && i.spuStatus === 'ON_SALE' && i.skuStatus === 'ENABLE'
-      && i.merchantStatus === 'APPROVED' && i.openStatus === 'OPEN' && i.availableStock >= i.quantity)
-    if (!cartItems.value.length) {
-      ElMessage.warning('没有可结算的商品')
-      await router.replace('/cart')
-      return
+    if (buyNowSkuId.value) {
+      const preview = await http.post<PreviewResult>('/orders/preview', {
+        items: [{ skuId: buyNowSkuId.value, quantity: buyNowQty.value }],
+      })
+      groups.value = preview.groups
+      cartItems.value = []
+    } else {
+      await cart.load(true)
+      const all = cart.items
+      cartItems.value = all.filter((i) => i.checked && i.spuStatus === 'ON_SALE' && i.skuStatus === 'ENABLE'
+        && i.merchantStatus === 'APPROVED' && i.openStatus === 'OPEN' && i.availableStock >= i.quantity)
+      if (!cartItems.value.length) {
+        ElMessage.warning('没有可结算的商品')
+        await router.replace('/cart')
+        return
+      }
+      const preview = await http.post<PreviewResult>('/orders/preview', {
+        items: cartItems.value.map((i) => ({ skuId: i.skuId, quantity: i.quantity })),
+      })
+      groups.value = preview.groups
     }
-    const preview = await http.post<PreviewResult>('/orders/preview', {
-      items: cartItems.value.map((i) => ({ skuId: i.skuId, quantity: i.quantity })),
-    })
-    groups.value = preview.groups
     await loadAddresses()
-    const mine = await http.get<PageResult<CouponItem>>('/user/coupons/mine', { params: { status: 'UNUSED', pageSize: 100 } })
-    coupons.value = mine.list
+    await loadCoupons()
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '加载失败')
   } finally {
@@ -264,13 +328,25 @@ async function load() {
 }
 
 async function createAddress() {
+  if (!addrForm.receiver.trim() || !addrForm.province.trim() || !addrForm.city.trim()
+      || !addrForm.district.trim() || !addrForm.detail.trim()) {
+    ElMessage.warning('请填写完整的收货人、省市区和详细地址')
+    return
+  }
+  if (!/^1\d{10}$/.test(addrForm.phone.trim())) {
+    ElMessage.warning('请输入正确的 11 位手机号')
+    return
+  }
+  addressSaving.value = true
   try {
-    await http.post('/user/addresses', { ...addrForm })
+    const created = await http.post<AddressItem>('/user/addresses', { ...addrForm, phone: addrForm.phone.trim() })
     addressDialog.value = false
     Object.assign(addrForm, { receiver: '', phone: '', province: '', city: '', district: '', detail: '', isDefault: false })
-    await loadAddresses()
+    await loadAddresses(created.id)
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '保存失败')
+  } finally {
+    addressSaving.value = false
   }
 }
 
@@ -284,16 +360,22 @@ async function submit() {
     const couponList = groups.value
       .filter((g) => couponSelection[g.merchantId])
       .map((g) => ({ merchantId: g.merchantId, userCouponId: couponSelection[g.merchantId] as number }))
+    const submitItems = buyNowSkuId.value
+      ? [{ skuId: buyNowSkuId.value, quantity: buyNowQty.value }]
+      : cartItems.value.map((i) => ({ skuId: i.skuId, quantity: i.quantity }))
     const data = await http.post<{ orderNos: string[] }>('/orders', {
-      items: cartItems.value.map((i) => ({ skuId: i.skuId, quantity: i.quantity })),
+      items: submitItems,
       addressId: selectedAddressId.value,
       coupons: couponList,
     })
-    for (const item of cartItems.value) {
-      try {
-        await http.delete(`/cart/items/${item.id}`)
-      } catch {
-        // 清理购物车失败不阻塞下单结果
+    if (!buyNowSkuId.value) {
+      for (const item of cartItems.value) {
+        try {
+          await http.delete(`/cart/items/${item.id}`)
+          cart.removeItem(item.id)
+        } catch {
+          // 清理购物车失败不阻塞下单结果
+        }
       }
     }
     ElMessage.success(`已生成 ${data.orderNos.length} 个订单`)

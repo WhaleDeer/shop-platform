@@ -31,6 +31,7 @@ Element Plus 主题在 `:root` 映射为 `--el-color-primary` 等变量（主色
 | `ProductCard.vue` | 商品卡：1:1 主图、秒杀角标、`券` 标签、两行标题、红色价格 + 划线原价、销量/店铺；可选 `seckill-price`、`coupon-eligible`、`action-text` |
 | `ProductCardSkeleton.vue` | 商品卡骨架屏，与 `.product-grid` 搭配使用 |
 | `QuantityStepper.vue` | 数量步进器，`v-model` 绑定数字，自动处理 min/max 与按钮禁用 |
+| `ImageUploader.vue` | 通用图片上传（头像/评价/售后凭证/营业执照/店铺 Logo/商品主图与 SKU 图）；`v-model` 支持单图 string 或多图 string[]，上传至 `POST /api/files`，校验 jpg/png/webp 与 5MB 上限 |
 
 通用样式约定：
 
@@ -51,6 +52,10 @@ Element Plus 主题在 `:root` 映射为 `--el-color-primary` 等变量（主色
 - **订单**：状态 Tabs、订单卡（店铺、商品、实付、操作）；详情页含状态、物流、地址、金额、售后、动态时间线。
 - **分类**：左侧一级类目 + 右侧二级网格，移动端一级类目横向滑动。
 - **次级页**：个人中心、优惠券/领券中心、钱包、收银台、售后、商家入驻、登录/注册统一使用令牌与卡片样式；登录/注册为品牌红渐变小卡片。
+- **收银台**（`Pay.vue`）：待支付金额与倒计时卡片、支付方式卡片选择（余额不足禁用余额支付）、订单商品明细与合计、模拟收银台（轮询支付结果）；超时订单禁用支付。
+- **售后**（`AfterSales.vue` / `AfterSaleDetail.vue`）：状态标签与售后卡片列表、处理步骤条、商品与金额信息、说明/凭证图片预览、撤销与填写退货物流操作。
+- **商家入驻**（`MerchantApply.vue`）：申请状态步骤条（提交资料/平台审核/开通店铺）、拒绝原因提示与重新提交、申请资料与营业执照预览、入驻表单（含营业执照上传）。
+- **购物车角标**：顶部/移动端/底部 Tabbar 共用 `stores/cart.ts`，加购、改数量、删除、结算清理与退出登录同步更新角标。
 
 ## 4. 数据边界
 

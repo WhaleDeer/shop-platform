@@ -96,8 +96,10 @@ export function createHttp(options: HttpOptions): ApiClient {
         throw new ApiError('网络错误，请检查服务是否可用', 'NETWORK_ERROR', 0)
       }
       const url = config?.url ?? ''
-      const isAuthCall = url.includes('/auth/')
-      if (response.status === 401 && config && !config._retried && !isAuthCall) {
+      // 仅登录/注册/验证码/刷新/登出这些认证端点不尝试刷新；/auth/me 等业务接口 401 应先用 refresh 续期
+      const noRefreshAuth = url.includes('/auth/login') || url.includes('/auth/register')
+        || url.includes('/auth/sms-code') || url.includes('/auth/refresh') || url.includes('/auth/logout')
+      if (response.status === 401 && config && !config._retried && !noRefreshAuth) {
         config._retried = true
         const token = await refreshAccessToken()
         if (token) {

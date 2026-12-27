@@ -31,7 +31,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ApiError, STOCK_MOVEMENT_TYPE, formatTime, type PageResult } from '@shop/shared'
@@ -51,8 +51,7 @@ interface MovementRow {
 }
 
 const route = useRoute()
-const metaTypes = (route.meta.types as string[] | undefined) ?? Object.keys(STOCK_MOVEMENT_TYPE)
-const allowedTypes = metaTypes
+const allowedTypes = computed(() => (route.meta.types as string[] | undefined) ?? Object.keys(STOCK_MOVEMENT_TYPE))
 const type = ref(typeof route.meta.defaultType === 'string' ? route.meta.defaultType : '')
 const warehouseId = ref<number | undefined>(undefined)
 const warehouses = ref<{ id: number; name: string }[]>([])
@@ -82,6 +81,13 @@ function search() {
   page.value = 1
   load()
 }
+
+watch(() => route.fullPath, () => {
+  type.value = typeof route.meta.defaultType === 'string' ? route.meta.defaultType : ''
+  warehouseId.value = undefined
+  page.value = 1
+  load()
+})
 
 onMounted(async () => {
   try {

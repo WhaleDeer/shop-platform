@@ -28,7 +28,7 @@
           </el-form-item>
           <el-button type="primary" :loading="loading" style="width: 100%" @click="submit">注册</el-button>
           <div class="auth-links">
-            <router-link to="/login">已有账号？去登录</router-link>
+            <router-link :to="{ path: '/login', query: route.query.redirect ? { redirect: route.query.redirect } : {} }">已有账号？去登录</router-link>
             <router-link to="/">返回首页</router-link>
           </div>
         </el-form>
@@ -39,12 +39,13 @@
 
 <script setup lang="ts">
 import { onUnmounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ApiError } from '@shop/shared'
 import { http } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
 
+const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const loading = ref(false)
@@ -87,7 +88,9 @@ async function submit() {
   try {
     await auth.register({ phone: form.phone, code: form.code, password: form.password, nickname: form.nickname || undefined })
     ElMessage.success('注册成功')
-    await router.replace('/')
+    const raw = route.query.redirect
+    const redirect = typeof raw === 'string' && raw.startsWith('/') && !raw.startsWith('//') ? raw : '/'
+    await router.replace(redirect)
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '注册失败')
   } finally {

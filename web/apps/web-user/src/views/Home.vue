@@ -14,8 +14,8 @@
       </aside>
 
       <div class="banner">
-        <span class="banner-tag">鲸鹿年货节 · 多商户精选</span>
-        <h2>多商户满减<span>领券再省</span></h2>
+        <span class="banner-tag">鲸鹿好物 · 限时特惠</span>
+        <h2>满减叠加<span>领券再省</span></h2>
         <p>数码 / 服饰 / 食品 / 家电 多店精选<br>限时秒杀与满减优惠券同步进行</p>
         <router-link to="/coupon-center" class="banner-btn">立即抢购</router-link>
         <div class="banner-deco"></div>
@@ -107,7 +107,7 @@
       <span><AppIcon name="shield" />正品保障</span>
       <span><AppIcon name="check" />7天无理由退货</span>
       <span><AppIcon name="check" />极速退款</span>
-      <span><AppIcon name="shop" />多商户精选</span>
+      <span><AppIcon name="shop" />精选好店</span>
     </div>
 
     <section class="feed">

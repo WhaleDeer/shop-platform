@@ -3,7 +3,8 @@ export const ORDER_STATUS: Record<string, string> = {
   PAID: '待发货',
   SHIPPED: '已发货',
   COMPLETED: '已完成',
-  CANCELLED: '已取消'
+  CANCELLED: '已取消',
+  REFUNDED: '已退款'
 }
 
 export const AFTER_SALE_STATUS: Record<string, string> = {

@@ -32,6 +32,14 @@ public class WithdrawalService {
         if (amount == null || amount.compareTo(new BigDecimal("1.00")) < 0) {
             throw new BizException(ErrorCode.VALIDATION_ERROR, "提现金额不能低于 1.00 元");
         }
+        if (bankName == null || bankName.isBlank() || accountName == null || accountName.isBlank()
+                || accountNo == null || accountNo.isBlank()) {
+            throw new BizException(ErrorCode.VALIDATION_ERROR, "请填写完整的银行名称、账户名和银行账号");
+        }
+        String account = accountNo.trim();
+        if (!account.matches("^\\d{6,32}$")) {
+            throw new BizException(ErrorCode.VALIDATION_ERROR, "银行账号应为 6-32 位数字");
+        }
         BigDecimal amt = MoneyUtils.scale(amount);
         Map<String, Object> wallet = walletService.lockWallet("MERCHANT", merchantId);
         BigDecimal balance = MoneyUtils.nz((BigDecimal) wallet.get("balance"));
@@ -46,7 +54,7 @@ public class WithdrawalService {
                 "WITHDRAWAL", withdrawNo, "提现申请冻结");
         long id = db.insert("INSERT INTO withdrawal (withdraw_no, merchant_id, amount, bank_name, account_name, account_no, status) "
                         + "VALUES (?, ?, ?, ?, ?, ?, 'APPLYING')",
-                withdrawNo, merchantId, amt, bankName.trim(), accountName.trim(), accountNo.trim());
+                withdrawNo, merchantId, amt, bankName.trim(), accountName.trim(), account);
         return db.row("SELECT * FROM withdrawal WHERE id = ?", id);
     }
 

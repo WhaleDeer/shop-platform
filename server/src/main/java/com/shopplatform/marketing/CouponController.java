@@ -69,7 +69,7 @@ public class CouponController {
         full[arr.length + 1] = (long) (p - 1) * ps;
         List<Map<String, Object>> list = db.rows(
                 "SELECT uc.id, uc.coupon_id, uc.status, uc.order_id, uc.received_at, uc.used_at, uc.expire_at, "
-                        + "c.name, c.type, c.threshold_amount, c.discount_amount, c.discount_rate, c.max_discount_amount, c.merchant_id, m.shop_name "
+                        + "c.name, c.type, c.threshold_amount, c.discount_amount, c.discount_rate, c.max_discount_amount, c.merchant_id, c.status AS coupon_status, m.shop_name "
                         + where + " ORDER BY uc.id DESC LIMIT ? OFFSET ?", full);
         return ApiResponse.ok(PageResult.of(list, total, p, ps));
     }

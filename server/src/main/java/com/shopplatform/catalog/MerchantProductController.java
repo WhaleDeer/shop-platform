@@ -95,7 +95,10 @@ public class MerchantProductController {
                 "SELECT s.id, s.merchant_id, s.category_id, s.name, s.subtitle, s.main_image, s.status, s.sales_count, s.min_price, s.max_price, s.created_at, "
                         + "c.name AS category_name, "
                         + "(SELECT count(*) FROM sku k WHERE k.spu_id = s.id) AS sku_count, "
-                        + "(SELECT coalesce(sum(i.stock - i.locked_stock), 0) FROM sku k JOIN inventory i ON i.sku_id = k.id WHERE k.spu_id = s.id) AS total_stock "
+                        + "(SELECT coalesce(sum(i.stock - i.locked_stock), 0) FROM sku k JOIN inventory i ON i.sku_id = k.id WHERE k.spu_id = s.id) AS total_stock, "
+                        + "(SELECT coalesce(sum(i.stock - i.locked_stock), 0) FROM sku k JOIN inventory i ON i.sku_id = k.id "
+                        + "JOIN warehouse w ON w.id = i.warehouse_id WHERE k.spu_id = s.id AND k.status = 'ENABLE' "
+                        + "AND w.merchant_id = s.merchant_id AND w.is_default = true) AS default_stock "
                         + where + " ORDER BY s.id DESC LIMIT ? OFFSET ?", full);
         return ApiResponse.ok(PageResult.of(list, total, p, ps));
     }

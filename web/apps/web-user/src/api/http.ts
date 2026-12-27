@@ -6,7 +6,8 @@ export const http = createHttp({
   onSessionExpired: () => {
     const path = window.location.pathname
     if (path !== '/login' && path !== '/register') {
-      window.location.href = '/login'
+      const redirect = encodeURIComponent(path + window.location.search)
+      window.location.href = `/login?redirect=${redirect}`
     }
   }
 })

@@ -12,11 +12,14 @@
       <el-table-column label="金额" width="110">
         <template #default="{ row }"><span class="money">{{ formatMoney(row.payAmount) }}</span></template>
       </el-table-column>
-      <el-table-column label="状态" width="100">
+      <el-table-column label="状态" width="190">
         <template #default="{ row }">
-          <el-tag :type="row.status === 'PENDING_PAY' ? 'warning' : row.status === 'CANCELLED' ? 'info' : 'success'">
+          <el-tag :type="row.status === 'PENDING_PAY' ? 'warning' : (row.status === 'CANCELLED' || row.status === 'REFUNDED') ? 'info' : 'success'">
             {{ ORDER_STATUS[row.status] ?? row.status }}
           </el-tag>
+          <div v-if="row.status === 'PAID' && refundedItems(row).length" class="refund-note">
+            已退款商品：{{ refundedItems(row).map((i) => `${i.spuName}×${i.quantity}`).join('、') }}
+          </div>
         </template>
       </el-table-column>
       <el-table-column label="下单时间" width="170">
@@ -38,7 +41,7 @@
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { ApiError, ORDER_STATUS, formatMoney, formatTime, type PageResult } from '@shop/shared'
+import { ApiError, ORDER_STATUS, formatMoney, formatTime, type OrderItem, type PageResult } from '@shop/shared'
 import { http } from '@/api/http'
 
 interface OrderRow {
@@ -48,6 +51,11 @@ interface OrderRow {
   payAmount: string
   status: string
   createdAt: string
+  items?: OrderItem[]
+}
+
+function refundedItems(row: OrderRow) {
+  return (row.items ?? []).filter((i) => Number(i.refundedAmount ?? 0) > 0)
 }
 
 const router = useRouter()
@@ -77,3 +85,12 @@ function search() {
 
 onMounted(load)
 </script>
+
+<style scoped>
+.refund-note {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #dc2626;
+}
+</style>

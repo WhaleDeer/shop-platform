@@ -29,11 +29,12 @@
 
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ApiError } from '@shop/shared'
 import { useAuthStore } from '@/stores/auth'
 
+const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const loading = ref(false)
@@ -46,13 +47,23 @@ async function submit() {
   }
   loading.value = true
   try {
-    await auth.login(form.loginName.trim(), form.password)
+    const profile = await auth.login(form.loginName.trim(), form.password)
     if (!auth.role) {
-      ElMessage.error('该账号没有后台访问权限')
+      if (profile.merchantStatus === 'PENDING') {
+        ElMessage.warning('商家入驻申请正在审核中，请等待平台审核通过后再登录')
+      } else if (profile.merchantStatus === 'REJECTED') {
+        ElMessage.error('商家入驻申请已被拒绝，请联系平台了解原因并重新提交')
+      } else {
+        ElMessage.error('该账号没有后台访问权限')
+      }
       await auth.logout()
       return
     }
-    await router.replace(auth.homePath)
+    const raw = route.query.redirect
+    const redirect = typeof raw === 'string' && raw.startsWith('/') && !raw.startsWith('//') && !raw.startsWith('/login')
+      ? raw
+      : auth.homePath
+    await router.replace(redirect)
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '登录失败')
   } finally {

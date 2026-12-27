@@ -23,8 +23,8 @@
       <el-table-column label="操作" width="170">
         <template #default="{ row }">
           <template v-if="row.status === 'APPLYING'">
-            <el-button size="small" type="success" @click="approve(row)">通过</el-button>
-            <el-button size="small" type="danger" @click="reject(row)">拒绝</el-button>
+            <el-button size="small" type="success" :loading="actingId === row.id" :disabled="actingId !== null" @click="approve(row)">通过</el-button>
+            <el-button size="small" type="danger" :disabled="actingId !== null" @click="reject(row)">拒绝</el-button>
           </template>
           <span v-else-if="row.rejectReason">{{ row.rejectReason }}</span>
         </template>
@@ -59,6 +59,7 @@ const total = ref(0)
 const page = ref(1)
 const status = ref('')
 const loading = ref(false)
+const actingId = ref<number | null>(null)
 
 async function load() {
   loading.value = true
@@ -79,21 +80,30 @@ function search() {
 }
 
 async function approve(row: WithdrawalRow) {
+  if (actingId.value !== null) {
+    return
+  }
   try {
     await ElMessageBox.confirm(`确认打款 ${formatMoney(row.amount)} 给 ${row.shopName}？`, '提示', { type: 'warning' })
   } catch {
     return
   }
+  actingId.value = row.id
   try {
     await http.post(`/admin/finance/withdrawals/${row.id}/approve`)
     ElMessage.success('已打款')
     await load()
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '操作失败')
+  } finally {
+    actingId.value = null
   }
 }
 
 async function reject(row: WithdrawalRow) {
+  if (actingId.value !== null) {
+    return
+  }
   let reason = ''
   try {
     const res = await ElMessageBox.prompt('请输入拒绝原因', '拒绝提现', { inputPattern: /\S+/, inputErrorMessage: '原因不能为空' })
@@ -101,12 +111,15 @@ async function reject(row: WithdrawalRow) {
   } catch {
     return
   }
+  actingId.value = row.id
   try {
     await http.post(`/admin/finance/withdrawals/${row.id}/reject`, { reason })
     ElMessage.success('已拒绝')
     await load()
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '操作失败')
+  } finally {
+    actingId.value = null
   }
 }
 

@@ -14,6 +14,7 @@ export interface Profile {
   nickname: string
   avatarUrl: string | null
   adminLevel: 'SUPER' | 'NORMAL' | null
+  merchantStatus?: 'PENDING' | 'APPROVED' | 'REJECTED' | 'FROZEN' | null
   staff: StaffInfo | null
 }
 
@@ -72,6 +73,7 @@ export interface SpuItem {
   maxPrice?: string
   skuCount?: number
   totalStock?: number
+  defaultStock?: number
   shopName?: string
   createdAt?: string
   skus?: SkuItem[]

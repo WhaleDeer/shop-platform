@@ -21,6 +21,9 @@ export const useAuthStore = defineStore('auth', {
     staff(state) {
       return state.profile?.staff ?? null
     },
+    merchantFrozen(state): boolean {
+      return state.profile?.staff?.status === 'FROZEN'
+    },
     role(state): PanelRole | null {
       if (!state.profile) {
         return null

@@ -3,10 +3,18 @@
     <div class="toolbar">
       <el-button @click="router.push('/merchant/products')">返回列表</el-button>
       <el-button type="primary" :loading="saving" @click="save">保存</el-button>
-      <el-button v-if="form.id" type="success" @click="publish">上架</el-button>
+      <el-button v-if="form.id" type="success" :loading="publishing" :disabled="publishing" @click="publish">上架</el-button>
       <el-button v-if="form.id" type="warning" @click="offSale">下架</el-button>
       <el-tag v-if="form.id" :type="form.status === 'ON_SALE' ? 'success' : 'info'">{{ statusLabel(form.status) }}</el-tag>
     </div>
+    <el-alert
+      v-if="form.id && form.status !== 'ON_SALE'"
+      type="info"
+      :closable="false"
+      show-icon
+      title="上架要求：类目为二级类目、至少一个启用且价格大于 0 的 SKU，并且默认仓有可售库存（库存不足时请先入库或设置默认仓）"
+      style="margin-bottom: 12px"
+    />
     <el-form :model="form" label-width="100px">
       <el-row :gutter="16">
         <el-col :span="12">
@@ -25,11 +33,11 @@
       <el-form-item label="副标题">
         <el-input v-model="form.subtitle" />
       </el-form-item>
-      <el-form-item label="主图 URL">
-        <el-input v-model="form.mainImage" placeholder="可上传图片后填入 /uploads/..." />
+      <el-form-item label="商品主图">
+        <ImageUploader v-model="form.mainImage" trigger-text="上传主图" tip="建议 800×800 白底图，支持 jpg / png / webp，单张不超过 5MB" />
       </el-form-item>
-      <el-form-item label="轮播图 URL">
-        <el-input v-model="form.imagesText" placeholder="多个 URL 用英文逗号分隔" />
+      <el-form-item label="轮播图">
+        <ImageUploader v-model="galleryImages" multiple :max="8" trigger-text="上传轮播图" tip="最多 8 张，用于商品详情页轮播展示" />
       </el-form-item>
       <el-form-item label="商品详情">
         <el-input v-model="form.description" type="textarea" :rows="4" />
@@ -46,6 +54,11 @@
       </el-table-column>
       <el-table-column label="SKU 名称" min-width="140">
         <template #default="{ row }"><el-input v-model="row.name" /></template>
+      </el-table-column>
+      <el-table-column label="图片" width="110">
+        <template #default="{ row }">
+          <ImageUploader v-model="row.imageUrl" compact trigger-text="上传" />
+        </template>
       </el-table-column>
       <el-table-column label="规格 JSON" min-width="160">
         <template #default="{ row }"><el-input v-model="row.specsText" placeholder='{"颜色":"黑"}' /></template>
@@ -74,11 +87,12 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ApiError, type CategoryNode, type SpuItem } from '@shop/shared'
 import { http } from '@/api/http'
+import ImageUploader from '@/components/ImageUploader.vue'
 
 interface SkuRow {
   id?: number
@@ -88,12 +102,14 @@ interface SkuRow {
   price: string | number
   warnStock: number
   status: string
+  imageUrl: string
   availableStock?: number
 }
 
 const route = useRoute()
 const router = useRouter()
 const saving = ref(false)
+const publishing = ref(false)
 const categoryOptions = ref<{ id: number; label: string }[]>([])
 const skus = ref<SkuRow[]>([])
 const form = reactive({
@@ -105,6 +121,13 @@ const form = reactive({
   imagesText: '',
   description: '',
   status: 'DRAFT'
+})
+
+const galleryImages = computed({
+  get: () => form.imagesText.split(',').map((s) => s.trim()).filter((s) => s.length > 0),
+  set: (value: string[]) => {
+    form.imagesText = value.join(',')
+  }
 })
 
 function statusLabel(s: string) {
@@ -139,6 +162,7 @@ function applyDetail(data: SpuItem) {
     price: s.price,
     warnStock: s.warnStock ?? 0,
     status: s.status ?? 'ENABLE',
+    imageUrl: s.imageUrl ?? '',
     availableStock: s.availableStock
   }))
 }
@@ -153,7 +177,22 @@ async function loadDetail(id: number) {
 }
 
 function addSku() {
-  skus.value.push({ skuCode: '', name: '', specsText: '{}', price: '', warnStock: 0, status: 'ENABLE' })
+  skus.value.push({ skuCode: '', name: '', specsText: '{}', price: '', warnStock: 0, status: 'ENABLE', imageUrl: '' })
+}
+
+function resetNew() {
+  Object.assign(form, {
+    id: 0,
+    categoryId: undefined,
+    name: '',
+    subtitle: '',
+    mainImage: '',
+    imagesText: '',
+    description: '',
+    status: 'DRAFT'
+  })
+  skus.value = []
+  addSku()
 }
 
 function buildPayload() {
@@ -178,7 +217,8 @@ function buildPayload() {
       specs,
       price: s.price,
       warnStock: s.warnStock,
-      status: s.status
+      status: s.status,
+      imageUrl: s.imageUrl || null
     }
   })
   return {
@@ -194,7 +234,7 @@ function buildPayload() {
   }
 }
 
-async function save() {
+async function save(): Promise<boolean> {
   saving.value = true
   try {
     const payload = buildPayload()
@@ -205,23 +245,37 @@ async function save() {
     } else {
       const created = await http.post<SpuItem>('/merchant/products', payload)
       ElMessage.success('已创建')
+      form.id = created.id
+      form.status = created.status ?? 'DRAFT'
       await router.replace(`/merchant/products/${created.id}`)
+      await loadDetail(created.id)
     }
+    return true
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : e instanceof Error ? e.message : '保存失败')
+    return false
   } finally {
     saving.value = false
   }
 }
 
 async function publish() {
+  if (publishing.value) {
+    return
+  }
+  publishing.value = true
   try {
-    await save()
+    const saved = await save()
+    if (!saved) {
+      return
+    }
     await http.post(`/merchant/products/${form.id}/publish`)
     ElMessage.success('已上架')
     await loadDetail(form.id)
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '上架失败')
+  } finally {
+    publishing.value = false
   }
 }
 
@@ -249,6 +303,17 @@ async function toggleSku(row: SkuRow) {
   }
 }
 
+watch(() => route.params.id, async (id) => {
+  const num = Number(id)
+  if (!num) {
+    resetNew()
+    return
+  }
+  if (num !== form.id) {
+    await loadDetail(num)
+  }
+})
+
 onMounted(async () => {
   try {
     await loadCategories()
@@ -256,7 +321,7 @@ onMounted(async () => {
     if (id) {
       await loadDetail(id)
     } else {
-      addSku()
+      resetNew()
     }
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '加载失败')

@@ -99,7 +99,10 @@ router.beforeEach(async (to) => {
     return true
   }
   if (!tokenStore.get()) {
-    return '/login'
+    return {
+      path: '/login',
+      query: to.fullPath && to.fullPath !== '/' ? { redirect: to.fullPath } : {}
+    }
   }
   try {
     await auth.fetchProfile()
@@ -121,6 +124,17 @@ router.beforeEach(async (to) => {
   }
   if (to.meta.super && !auth.isSuper) {
     return auth.homePath
+  }
+  if (auth.role === 'MERCHANT' && auth.merchantFrozen) {
+    const path = to.path
+    const allowed = path === '/merchant/dashboard'
+      || path.startsWith('/merchant/orders')
+      || path === '/merchant/after-sales'
+      || path === '/merchant/reviews'
+      || path.startsWith('/finance/')
+    if (!allowed) {
+      return '/merchant/dashboard'
+    }
   }
   return true
 })

@@ -2,7 +2,10 @@
   <div class="page" v-loading="loading">
     <div class="page-head"><h2>个人中心</h2><span>账号、地址与安全设置</span></div>
     <div class="card section user-card">
-      <div class="avatar">{{ (auth.profile?.nickname ?? '用').slice(0, 1) }}</div>
+      <div class="avatar">
+        <img v-if="auth.profile?.avatarUrl" :src="auth.profile.avatarUrl" alt="头像">
+        <template v-else>{{ (auth.profile?.nickname ?? '用').slice(0, 1) }}</template>
+      </div>
       <div>
         <div class="nickname">{{ auth.profile?.nickname }}</div>
         <div class="muted">{{ auth.profile?.loginName }}</div>
@@ -23,8 +26,10 @@
       <div class="section-title">个人资料</div>
       <el-form label-position="top">
         <el-form-item label="昵称"><el-input v-model="profileForm.nickname" /></el-form-item>
-        <el-form-item label="头像 URL"><el-input v-model="profileForm.avatarUrl" placeholder="选填" /></el-form-item>
-        <el-button type="primary" size="small" @click="saveProfile">保存资料</el-button>
+        <el-form-item label="头像">
+          <ImageUploader v-model="profileForm.avatarUrl" trigger-text="上传头像" tip="建议正方形图片，支持 jpg / png / webp，单张不超过 5MB" />
+        </el-form-item>
+        <el-button type="primary" size="small" :loading="profileSaving" @click="saveProfile">保存资料</el-button>
       </el-form>
     </div>
 
@@ -73,7 +78,7 @@
       </el-form>
       <template #footer>
         <el-button @click="addrVisible = false">取消</el-button>
-        <el-button type="primary" @click="createAddress">保存</el-button>
+        <el-button type="primary" :loading="addressSaving" @click="createAddress">保存</el-button>
       </template>
     </el-dialog>
   </div>
@@ -86,14 +91,17 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { ApiError, type AddressItem, type Profile } from '@shop/shared'
 import { http } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
+import ImageUploader from '@/components/ImageUploader.vue'
 
 const router = useRouter()
 const auth = useAuthStore()
 const loading = ref(false)
+const profileSaving = ref(false)
 const addresses = ref<AddressItem[]>([])
 const profileForm = reactive({ nickname: '', avatarUrl: '' })
 const pwdForm = reactive({ oldPassword: '', newPassword: '' })
 const addrVisible = ref(false)
+const addressSaving = ref(false)
 const addrForm = reactive({ receiver: '', phone: '', province: '', city: '', district: '', detail: '', isDefault: false })
 
 async function loadAddresses() {
@@ -101,12 +109,19 @@ async function loadAddresses() {
 }
 
 async function saveProfile() {
+  if (profileSaving.value) {
+    return
+  }
+  profileSaving.value = true
   try {
     const data = await http.put<Profile>('/auth/me', { nickname: profileForm.nickname, avatarUrl: profileForm.avatarUrl || null })
     auth.profile = data
+    profileForm.avatarUrl = data.avatarUrl ?? ''
     ElMessage.success('资料已保存')
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '保存失败')
+  } finally {
+    profileSaving.value = false
   }
 }
 
@@ -126,13 +141,25 @@ async function changePassword() {
 }
 
 async function createAddress() {
+  if (!addrForm.receiver.trim() || !addrForm.province.trim() || !addrForm.city.trim()
+      || !addrForm.district.trim() || !addrForm.detail.trim()) {
+    ElMessage.warning('请填写完整的收货人、省市区和详细地址')
+    return
+  }
+  if (!/^1\d{10}$/.test(addrForm.phone.trim())) {
+    ElMessage.warning('请输入正确的 11 位手机号')
+    return
+  }
+  addressSaving.value = true
   try {
-    await http.post('/user/addresses', { ...addrForm })
+    await http.post('/user/addresses', { ...addrForm, phone: addrForm.phone.trim() })
     addrVisible.value = false
     Object.assign(addrForm, { receiver: '', phone: '', province: '', city: '', district: '', detail: '', isDefault: false })
     await loadAddresses()
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '保存失败')
+  } finally {
+    addressSaving.value = false
   }
 }
 
@@ -191,6 +218,7 @@ onMounted(async () => {
   width: 48px;
   height: 48px;
   border-radius: 50%;
+  overflow: hidden;
   background: var(--brand-light);
   border: 1px solid rgba(225, 37, 27, 0.25);
   color: var(--brand);
@@ -199,6 +227,13 @@ onMounted(async () => {
   justify-content: center;
   font-size: 20px;
   font-weight: 700;
+  flex-shrink: 0;
+}
+
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .nickname {

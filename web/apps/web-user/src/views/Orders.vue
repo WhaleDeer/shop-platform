@@ -89,6 +89,7 @@ function statusClass(s: string) {
     case 'COMPLETED':
       return 'done'
     case 'CANCELLED':
+    case 'REFUNDED':
       return 'closed'
     default:
       return 'pending'

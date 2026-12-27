@@ -1,7 +1,7 @@
 <template>
   <div class="page-card">
     <div class="toolbar">
-      <el-button type="primary" @click="openCreate">新建盘点</el-button>
+      <el-button v-if="isWarehouse" type="primary" @click="openCreate">新建盘点</el-button>
     </div>
     <el-table :data="list" v-loading="loading" border>
       <el-table-column prop="stocktakeNo" label="盘点单号" width="210" />
@@ -51,7 +51,7 @@
         <div class="toolbar">
           <span>单号：{{ detail.stocktakeNo }}</span>
           <el-tag>{{ statusLabel(detail.status) }}</el-tag>
-          <template v-if="detail.status === 'DRAFT'">
+          <template v-if="detail.status === 'DRAFT' && isWarehouse">
             <el-button size="small" type="primary" @click="saveActual">保存实盘</el-button>
             <el-button size="small" type="success" @click="complete">完成盘点</el-button>
             <el-button size="small" type="danger" @click="cancel">取消盘点</el-button>
@@ -62,8 +62,8 @@
           <el-table-column prop="bookStock" label="账面库存" width="90" />
           <el-table-column label="实盘数量" width="130">
             <template #default="{ row }">
-              <el-input-number v-if="detail.status === 'DRAFT'" v-model="row.actualStock" :min="0" size="small" style="width: 100px" />
-              <span v-else>{{ row.actualStock }}</span>
+              <el-input-number v-if="detail.status === 'DRAFT' && isWarehouse" v-model="row.actualStock" :min="0" size="small" style="width: 100px" />
+              <span v-else>{{ row.actualStock ?? '-' }}</span>
             </template>
           </el-table-column>
           <el-table-column prop="diff" label="差异" width="80" />
@@ -74,10 +74,11 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ApiError, formatTime, type PageResult } from '@shop/shared'
 import { http } from '@/api/http'
+import { useAuthStore } from '@/stores/auth'
 
 interface StocktakeRow {
   id: number
@@ -107,6 +108,8 @@ interface InventoryOption {
   stock: number
 }
 
+const auth = useAuthStore()
+const isWarehouse = computed(() => auth.staff?.staffRole === 'WAREHOUSE')
 const list = ref<StocktakeRow[]>([])
 const total = ref(0)
 const page = ref(1)
@@ -175,23 +178,43 @@ async function openDetail(row: StocktakeRow) {
   }
 }
 
-async function saveActual() {
-  if (!detail.value) return
+async function saveActual(): Promise<boolean> {
+  if (!detail.value) {
+    return false
+  }
+  // 只提交已填写的实盘数量，绝不把空值当成 0 写入
+  const items = (detail.value.items ?? [])
+    .filter((i) => i.actualStock !== null && i.actualStock !== undefined)
+    .map((i) => ({ id: i.id, actualStock: i.actualStock as number }))
+  if (!items.length) {
+    ElMessage.warning('请先填写实盘数量')
+    return false
+  }
   try {
-    await http.put(`/erp/stocktakes/${detail.value.id}`, {
-      items: (detail.value.items ?? []).map((i) => ({ id: i.id, actualStock: i.actualStock ?? 0 }))
-    })
+    await http.put(`/erp/stocktakes/${detail.value.id}`, { items })
     ElMessage.success('实盘数量已保存')
     await openDetail(detail.value)
+    return true
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '保存失败')
+    return false
   }
 }
 
 async function complete() {
-  if (!detail.value) return
+  if (!detail.value) {
+    return
+  }
+  const items = detail.value.items ?? []
+  if (!items.length || items.some((i) => i.actualStock === null || i.actualStock === undefined)) {
+    ElMessage.warning('请先填写所有 SKU 的实盘数量后再完成盘点')
+    return
+  }
+  const saved = await saveActual()
+  if (!saved) {
+    return
+  }
   try {
-    await saveActual()
     await http.post(`/erp/stocktakes/${detail.value.id}/complete`)
     ElMessage.success('盘点已完成')
     await openDetail(detail.value)

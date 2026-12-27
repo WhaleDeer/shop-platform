@@ -14,8 +14,15 @@
       <el-table-column label="金额" width="110">
         <template #default="{ row }"><span class="money">{{ formatMoney(row.payAmount) }}</span></template>
       </el-table-column>
-      <el-table-column label="状态" width="100">
-        <template #default="{ row }">{{ ORDER_STATUS[row.status] ?? row.status }}</template>
+      <el-table-column label="状态" width="190">
+        <template #default="{ row }">
+          <el-tag :type="row.status === 'PENDING_PAY' ? 'warning' : (row.status === 'CANCELLED' || row.status === 'REFUNDED') ? 'info' : 'success'">
+            {{ ORDER_STATUS[row.status] ?? row.status }}
+          </el-tag>
+          <div v-if="row.status === 'PAID' && refundedItems(row).length" class="refund-note">
+            已退款商品：{{ refundedItems(row).map((i) => `${i.spuName}×${i.quantity}`).join('、') }}
+          </div>
+        </template>
       </el-table-column>
       <el-table-column label="下单时间" width="170">
         <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
@@ -49,6 +56,11 @@
           <el-table-column label="实付" width="100">
             <template #default="{ row }">{{ formatMoney(row.payAmount) }}</template>
           </el-table-column>
+          <el-table-column label="已退款" width="100">
+            <template #default="{ row }">
+              <span :class="{ 'refund-amount': Number(row.refundedAmount ?? 0) > 0 }">{{ formatMoney(row.refundedAmount) }}</span>
+            </template>
+          </el-table-column>
         </el-table>
       </template>
     </el-dialog>
@@ -58,7 +70,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { ApiError, ORDER_STATUS, formatMoney, formatTime, type OrderDetail, type PageResult } from '@shop/shared'
+import { ApiError, ORDER_STATUS, formatMoney, formatTime, type OrderDetail, type OrderItem, type PageResult } from '@shop/shared'
 import { http } from '@/api/http'
 
 interface OrderRow {
@@ -69,6 +81,11 @@ interface OrderRow {
   payAmount: string
   status: string
   createdAt: string
+  items?: OrderItem[]
+}
+
+function refundedItems(row: OrderRow) {
+  return (row.items ?? []).filter((i) => Number(i.refundedAmount ?? 0) > 0)
 }
 
 const list = ref<OrderRow[]>([])
@@ -112,3 +129,17 @@ async function openDetail(row: OrderRow) {
 
 onMounted(load)
 </script>
+
+<style scoped>
+.refund-note {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #dc2626;
+}
+
+.refund-amount {
+  color: #dc2626;
+  font-weight: 600;
+}
+</style>

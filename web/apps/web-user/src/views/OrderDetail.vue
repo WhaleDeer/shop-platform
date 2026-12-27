@@ -90,10 +90,13 @@
           <el-form-item label="评价内容">
             <el-input v-model="reviewForm.content" type="textarea" :rows="3" placeholder="说说使用感受" />
           </el-form-item>
+          <el-form-item label="评价图片">
+            <ImageUploader v-model="reviewForm.images" multiple :max="6" trigger-text="上传图片" tip="最多 6 张，单张不超过 5MB" />
+          </el-form-item>
         </el-form>
         <template #footer>
           <el-button @click="reviewVisible = false">取消</el-button>
-          <el-button type="primary" @click="submitReview">提交评价</el-button>
+          <el-button type="primary" :loading="reviewSubmitting" :disabled="reviewSubmitting" @click="submitReview">提交评价</el-button>
         </template>
       </el-dialog>
 
@@ -101,8 +104,8 @@
         <el-form label-position="top">
           <el-form-item label="售后类型">
             <el-radio-group v-model="afterSaleForm.type">
-              <el-radio label="REFUND_ONLY">仅退款</el-radio>
-              <el-radio label="RETURN_REFUND">退货退款</el-radio>
+              <el-radio label="REFUND_ONLY" :disabled="order.status !== 'PAID'">仅退款</el-radio>
+              <el-radio label="RETURN_REFUND" :disabled="order.status === 'PAID'">退货退款</el-radio>
             </el-radio-group>
           </el-form-item>
           <el-form-item label="原因">
@@ -111,10 +114,13 @@
           <el-form-item label="说明">
             <el-input v-model="afterSaleForm.description" type="textarea" :rows="2" />
           </el-form-item>
+          <el-form-item label="凭证图片">
+            <ImageUploader v-model="afterSaleForm.images" multiple :max="6" trigger-text="上传图片" tip="最多 6 张，单张不超过 5MB" />
+          </el-form-item>
         </el-form>
         <template #footer>
           <el-button @click="afterSaleVisible = false">取消</el-button>
-          <el-button type="primary" @click="submitAfterSale">提交申请</el-button>
+          <el-button type="primary" :loading="afterSaleSubmitting" :disabled="afterSaleSubmitting" @click="submitAfterSale">提交申请</el-button>
         </template>
       </el-dialog>
     </template>
@@ -136,20 +142,23 @@ import {
 } from '@shop/shared'
 import { http } from '@/api/http'
 import AppIcon from '@/components/AppIcon.vue'
+import ImageUploader from '@/components/ImageUploader.vue'
 
 const route = useRoute()
 const router = useRouter()
 const order = ref<OrderDetail | null>(null)
 const loading = ref(false)
 const reviewVisible = ref(false)
+const reviewSubmitting = ref(false)
 const reviewTarget = ref<OrderItem | null>(null)
-const reviewForm = reactive({ rating: 5, content: '' })
+const reviewForm = reactive({ rating: 5, content: '', images: [] as string[] })
 const afterSaleVisible = ref(false)
+const afterSaleSubmitting = ref(false)
 const afterSaleTarget = ref<OrderItem | null>(null)
-const afterSaleForm = reactive({ type: 'RETURN_REFUND', reason: '', description: '' })
+const afterSaleForm = reactive({ type: 'RETURN_REFUND', reason: '', description: '', images: [] as string[] })
 
 function statusClass(s: string) {
-  if (s === 'CANCELLED') {
+  if (s === 'CANCELLED' || s === 'REFUNDED') {
     return 'closed'
   }
   if (s === 'PENDING_PAY') {
@@ -212,20 +221,28 @@ function openReview(item: OrderItem) {
   reviewTarget.value = item
   reviewForm.rating = 5
   reviewForm.content = ''
+  reviewForm.images = []
   reviewVisible.value = true
 }
 
 async function submitReview() {
-  if (!reviewTarget.value || !order.value) {
+  if (!reviewTarget.value || !order.value || reviewSubmitting.value) {
     return
   }
+  reviewSubmitting.value = true
   try {
-    await http.post(`/orders/${order.value.orderNo}/items/${reviewTarget.value.id}/review`, { ...reviewForm })
+    await http.post(`/orders/${order.value.orderNo}/items/${reviewTarget.value.id}/review`, {
+      rating: reviewForm.rating,
+      content: reviewForm.content,
+      images: reviewForm.images
+    })
     ElMessage.success('评价成功')
     reviewVisible.value = false
     await load()
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '评价失败')
+  } finally {
+    reviewSubmitting.value = false
   }
 }
 
@@ -234,25 +251,34 @@ function openAfterSale(item: OrderItem) {
   afterSaleForm.type = order.value?.status === 'PAID' ? 'REFUND_ONLY' : 'RETURN_REFUND'
   afterSaleForm.reason = ''
   afterSaleForm.description = ''
+  afterSaleForm.images = []
   afterSaleVisible.value = true
 }
 
 async function submitAfterSale() {
-  if (!afterSaleTarget.value) {
+  if (!afterSaleTarget.value || afterSaleSubmitting.value) {
     return
   }
+  if (!afterSaleForm.reason.trim()) {
+    ElMessage.warning('请填写售后原因')
+    return
+  }
+  afterSaleSubmitting.value = true
   try {
     const data = await http.post<{ afterSaleNo: string }>('/after-sales', {
       orderItemId: afterSaleTarget.value.id,
       type: afterSaleForm.type,
-      reason: afterSaleForm.reason,
-      description: afterSaleForm.description,
+      reason: afterSaleForm.reason.trim(),
+      description: afterSaleForm.description.trim() || undefined,
+      images: afterSaleForm.images,
     })
     ElMessage.success('售后申请已提交')
     afterSaleVisible.value = false
     await router.push(`/after-sales/${data.afterSaleNo}`)
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '提交失败')
+  } finally {
+    afterSaleSubmitting.value = false
   }
 }
 

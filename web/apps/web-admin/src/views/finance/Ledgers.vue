@@ -3,10 +3,17 @@
     <el-table :data="list" v-loading="loading" border>
       <el-table-column prop="id" label="ID" width="70" />
       <el-table-column label="类型" width="120">
-        <template #default="{ row }">{{ LEDGER_TYPE[row.type] ?? row.type }}</template>
+        <template #default="{ row }">
+          <el-tag v-if="row.type === 'COMMISSION'" :type="Number(row.amount) > 0 ? 'success' : 'warning'" size="small">
+            {{ Number(row.amount) > 0 ? '佣金冲回' : '平台佣金' }}
+          </el-tag>
+          <span v-else>{{ LEDGER_TYPE[row.type] ?? row.type }}</span>
+        </template>
       </el-table-column>
       <el-table-column label="金额" width="120">
-        <template #default="{ row }"><span class="money">{{ formatMoney(row.amount) }}</span></template>
+        <template #default="{ row }">
+          <span class="money" :class="Number(row.amount) < 0 ? 'amount-out' : 'amount-in'">{{ formatMoney(row.amount) }}</span>
+        </template>
       </el-table-column>
       <el-table-column prop="orderId" label="订单 ID" width="90" />
       <el-table-column prop="settlementId" label="结算单 ID" width="100" />
@@ -57,3 +64,13 @@ async function load() {
 
 onMounted(load)
 </script>
+
+<style scoped>
+.amount-in {
+  color: #15803d;
+}
+
+.amount-out {
+  color: #dc2626;
+}
+</style>

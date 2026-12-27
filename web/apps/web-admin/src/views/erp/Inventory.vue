@@ -20,8 +20,10 @@
       <el-table-column label="操作" width="260">
         <template #default="{ row }">
           <el-button size="small" @click="openBin(row)">货位</el-button>
-          <el-button size="small" @click="openAdjust(row)">调整</el-button>
-          <el-button size="small" @click="openWarn(row)">预警值</el-button>
+          <template v-if="isWarehouse">
+            <el-button size="small" @click="openAdjust(row)">调整</el-button>
+            <el-button size="small" @click="openWarn(row)">预警值</el-button>
+          </template>
         </template>
       </el-table-column>
     </el-table>
@@ -65,10 +67,11 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { ApiError, type PageResult } from '@shop/shared'
 import { http } from '@/api/http'
+import { useAuthStore } from '@/stores/auth'
 
 interface InventoryRow {
   id: number
@@ -89,6 +92,8 @@ interface WarehouseRow {
   name: string
 }
 
+const auth = useAuthStore()
+const isWarehouse = computed(() => auth.staff?.staffRole === 'WAREHOUSE')
 const list = ref<InventoryRow[]>([])
 const warehouses = ref<WarehouseRow[]>([])
 const total = ref(0)

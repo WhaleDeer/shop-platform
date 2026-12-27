@@ -31,6 +31,14 @@
         </div>
       </el-header>
       <el-main class="main">
+        <el-alert
+          v-if="auth.role === 'MERCHANT' && auth.merchantFrozen"
+          type="error"
+          :closable="false"
+          show-icon
+          title="店铺已被平台冻结，商品、营销与店铺设置已停用，仅可处理订单、售后与财务"
+          style="margin-bottom: 12px"
+        />
         <router-view />
       </el-main>
     </el-container>
@@ -143,6 +151,34 @@ const portal = computed<Portal>(() => {
     }
   }
   if (auth.role === 'MERCHANT') {
+    if (auth.merchantFrozen) {
+      const frozenGroups: MenuGroup[] = [
+        {
+          title: '经营',
+          items: [{ path: '/merchant/dashboard', label: '商家概览' }]
+        },
+        {
+          title: '订单与服务',
+          items: [
+            { path: '/merchant/orders', label: '订单管理' },
+            { path: '/merchant/after-sales', label: '售后管理' },
+            { path: '/merchant/reviews', label: '评价管理' }
+          ]
+        }
+      ]
+      if (auth.canFinance) {
+        frozenGroups.push(merchantFinanceGroup())
+      }
+      return {
+        badge: '商家中心',
+        asideBackground: 'linear-gradient(180deg, #065f46 0%, #022c22 100%)',
+        textColor: '#a7f3d0',
+        activeTextColor: '#ffffff',
+        accentSoft: '#ecfdf5',
+        accentStrong: '#047857',
+        groups: frozenGroups
+      }
+    }
     const shopItems: MenuItem[] = [
       { path: '/merchant/shop', label: '店铺设置' },
       { path: '/merchant/products', label: '商品管理' }
