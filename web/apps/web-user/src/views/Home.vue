@@ -1,7 +1,7 @@
 <template>
   <div class="page">
     <div class="search-hero card">
-      <div class="hero-title">鲸鹿商城 · 多商户精选好物</div>
+      <div class="hero-title">鲸鹿商城</div>
       <div class="hero-search">
         <el-input v-model="keyword" placeholder="搜索商品名称，如：耳机" size="large" clearable @keyup.enter="search">
           <template #append><el-button @click="search">搜索</el-button></template>
@@ -91,7 +91,7 @@ onMounted(async () => {
     const [cats, sec, spus] = await Promise.all([
       http.get<CategoryNode[]>('/catalog/categories'),
       http.get<SeckillItem[]>('/seckills/active'),
-      http.get<PageResult<SpuItem>>('/catalog/spus', { params: { pageSize: 8, sort: 'sales' } })
+      http.get<PageResult<SpuItem>>('/catalog/spus', { params: { pageSize: 12, sort: 'sales' } })
     ])
     categories.value = cats
     seckills.value = sec

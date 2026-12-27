@@ -12,6 +12,12 @@
     </div>
     <el-table :data="list" v-loading="loading" border>
       <el-table-column prop="id" label="ID" width="70" />
+      <el-table-column label="主图" width="76">
+        <template #default="{ row }">
+          <img v-if="row.mainImage" :src="row.mainImage" :alt="row.name" class="thumb-mini" />
+          <span v-else class="muted">-</span>
+        </template>
+      </el-table-column>
       <el-table-column prop="name" label="商品名称" min-width="180" />
       <el-table-column prop="categoryName" label="类目" width="110" />
       <el-table-column label="价格" width="130">
@@ -109,3 +115,14 @@ async function offSale(row: SpuItem) {
 
 onMounted(load)
 </script>
+
+<style scoped>
+.thumb-mini {
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+  object-fit: cover;
+  border: 1px solid var(--color-border);
+  display: block;
+}
+</style>

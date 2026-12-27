@@ -40,6 +40,7 @@ public class SecurityConfig {
             "/api/seckills/active",
             "/api/coupons/claimable",
             "/uploads/**",
+            "/demo/**",
             "/v3/api-docs/**",
             "/swagger-ui/**",
             "/swagger-ui.html",
