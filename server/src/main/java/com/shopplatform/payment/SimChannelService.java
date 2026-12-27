@@ -64,6 +64,33 @@ public class SimChannelService {
         return db.row("SELECT * FROM sim_channel_trade WHERE id = ?", tradeId);
     }
 
+    /**
+     * 重试投递前重新生成 timestamp/nonce 并重签 payload，避免超过回调时间窗（±300s）后重试全部失效。
+     */
+    public Map<String, Object> refreshNotify(Map<String, Object> notify) {
+        try {
+            long timestamp = Instant.now().getEpochSecond();
+            String nonce = UUID.randomUUID().toString().replace("-", "");
+            com.fasterxml.jackson.databind.node.ObjectNode payload =
+                    (com.fasterxml.jackson.databind.node.ObjectNode) objectMapper.readTree(String.valueOf(notify.get("payload")));
+            payload.put("timestamp", timestamp);
+            payload.put("nonce", nonce);
+            String rawBody = objectMapper.writeValueAsString(payload);
+            String newSignature = sign(timestamp, nonce, rawBody);
+            long id = ((Number) notify.get("id")).longValue();
+            db.update("UPDATE sim_channel_notify SET payload = ?, signature = ?, timestamp = ?, nonce = ?, updated_at = now() WHERE id = ?",
+                    rawBody, newSignature, timestamp, nonce, id);
+            Map<String, Object> refreshed = new LinkedHashMap<>(notify);
+            refreshed.put("payload", rawBody);
+            refreshed.put("signature", newSignature);
+            refreshed.put("timestamp", timestamp);
+            refreshed.put("nonce", nonce);
+            return refreshed;
+        } catch (Exception e) {
+            throw new IllegalStateException("刷新模拟回调签名失败", e);
+        }
+    }
+
     public String sign(long timestamp, String nonce, String rawBody) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");

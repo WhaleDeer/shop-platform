@@ -36,20 +36,30 @@ public class SettlementService {
         List<Map<String, Object>> created = new ArrayList<>();
         for (Map<String, Object> m : merchants) {
             long merchantId = ((Number) m.get("id")).longValue();
-            Map<String, Object> agg = db.row(
-                    "SELECT COALESCE(sum(CASE WHEN type = 'SALE_INCOME' THEN amount ELSE 0 END), 0) AS gross, "
-                            + "COALESCE(sum(CASE WHEN type = 'COMMISSION' THEN -amount ELSE 0 END), 0) AS commission, "
-                            + "COALESCE(sum(CASE WHEN type = 'REFUND_DEDUCT' THEN -amount ELSE 0 END), 0) AS refund "
-                            + "FROM merchant_ledger WHERE merchant_id = ? AND settlement_id IS NULL AND created_at < ?::timestamptz",
-                    merchantId, cutoff);
-            BigDecimal gross = MoneyUtils.scale((BigDecimal) agg.get("gross"));
-            BigDecimal commission = MoneyUtils.scale((BigDecimal) agg.get("commission"));
-            BigDecimal refund = MoneyUtils.scale((BigDecimal) agg.get("refund"));
-            BigDecimal net = MoneyUtils.scale(gross.subtract(commission).subtract(refund));
-            if (net.compareTo(BigDecimal.ZERO) <= 0) {
+            if (db.count("SELECT count(*) FROM settlement WHERE merchant_id = ? AND period_end = ?", merchantId, date) > 0) {
                 continue;
             }
-            if (db.count("SELECT count(*) FROM settlement WHERE merchant_id = ? AND period_end = ?", merchantId, date) > 0) {
+            // 锁定本次纳入结算的账本行，保证聚合与 settlement_id 绑定是同一批数据
+            List<Map<String, Object>> ledgers = db.rows(
+                    "SELECT id, type, amount FROM merchant_ledger WHERE merchant_id = ? AND settlement_id IS NULL "
+                            + "AND created_at < ?::timestamptz ORDER BY id FOR UPDATE",
+                    merchantId, cutoff);
+            BigDecimal gross = MoneyUtils.ZERO;
+            BigDecimal commission = MoneyUtils.ZERO;
+            BigDecimal refund = MoneyUtils.ZERO;
+            for (Map<String, Object> ledger : ledgers) {
+                BigDecimal amount = MoneyUtils.scale((BigDecimal) ledger.get("amount"));
+                String type = String.valueOf(ledger.get("type"));
+                if ("SALE_INCOME".equals(type)) {
+                    gross = MoneyUtils.scale(gross.add(amount));
+                } else if ("COMMISSION".equals(type)) {
+                    commission = MoneyUtils.scale(commission.subtract(amount));
+                } else if ("REFUND_DEDUCT".equals(type)) {
+                    refund = MoneyUtils.scale(refund.subtract(amount));
+                }
+            }
+            BigDecimal net = MoneyUtils.scale(gross.subtract(commission).subtract(refund));
+            if (net.compareTo(BigDecimal.ZERO) <= 0) {
                 continue;
             }
             String settleNo = noGen.generate("ST");
@@ -57,8 +67,9 @@ public class SettlementService {
                     "INSERT INTO settlement (settle_no, merchant_id, period_end, gross_amount, commission_amount, refund_amount, net_amount, status) "
                             + "VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING')",
                     settleNo, merchantId, date, gross, commission, refund, net);
-            db.update("UPDATE merchant_ledger SET settlement_id = ? WHERE merchant_id = ? AND settlement_id IS NULL AND created_at < ?::timestamptz",
-                    id, merchantId, cutoff);
+            for (Map<String, Object> ledger : ledgers) {
+                db.update("UPDATE merchant_ledger SET settlement_id = ? WHERE id = ?", id, ledger.get("id"));
+            }
             created.add(db.row("SELECT * FROM settlement WHERE id = ?", id));
         }
         Map<String, Object> result = new LinkedHashMap<>();

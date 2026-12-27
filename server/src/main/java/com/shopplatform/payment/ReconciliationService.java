@@ -135,7 +135,7 @@ public class ReconciliationService {
             String status = String.valueOf(o.get("status"));
             List<Map<String, Object>> pays = db.rows("SELECT * FROM payment WHERE order_id = ? AND status = 'SUCCESS' ORDER BY id", o.get("id"));
             String orderNo = String.valueOf(o.get("orderNo"));
-            if ("PAID".equals(status) || "SHIPPED".equals(status) || "COMPLETED".equals(status)) {
+            if ("PAID".equals(status) || "SHIPPED".equals(status) || "COMPLETED".equals(status) || "REFUNDED".equals(status)) {
                 List<Map<String, Object>> active = pays.stream()
                         .filter(p -> MoneyUtils.scale((BigDecimal) p.get("refundedAmount")).compareTo(MoneyUtils.scale((BigDecimal) p.get("amount"))) < 0)
                         .toList();
@@ -152,10 +152,12 @@ public class ReconciliationService {
                     BigDecimal refundAmount = MoneyUtils.scale((BigDecimal) o.get("refundAmount"));
                     BigDecimal pamt = MoneyUtils.scale((BigDecimal) p.get("amount"));
                     BigDecimal pRefunded = MoneyUtils.scale((BigDecimal) p.get("refundedAmount"));
+                    BigDecimal afterSaleRefundSum = dec(db.row(
+                            "SELECT COALESCE(sum(amount), 0) AS s FROM refund WHERE payment_id = ? AND type = 'AFTER_SALE'",
+                            p.get("id")).get("s"));
                     boolean fullAfterSale = paid.compareTo(pay) == 0 && pamt.compareTo(pay) == 0
                             && pRefunded.compareTo(pamt) == 0 && refundAmount.compareTo(pay) == 0
-                            && db.count("SELECT count(*) FROM refund WHERE payment_id = ? AND type = 'AFTER_SALE' AND amount = ?",
-                            p.get("id"), pamt) > 0;
+                            && afterSaleRefundSum.compareTo(pamt) == 0;
                     if (fullAfterSale) {
                         ok = checkOrderPaymentPair(o, p, msg);
                     } else {
@@ -304,7 +306,8 @@ public class ReconciliationService {
                     inv.get("warehouseId"), inv.get("skuId")).get("s"));
             BigDecimal lockedSum = dec(db.row(
                     "SELECT COALESCE(sum(oi.quantity), 0) AS s FROM trade_order_item oi JOIN trade_order o ON o.id = oi.order_id "
-                            + "WHERE o.status = 'PAID' AND o.merchant_id = ? AND o.warehouse_id = ? AND oi.sku_id = ?",
+                            + "WHERE (o.status = 'PENDING_PAY' OR (o.status = 'PAID' AND COALESCE(oi.refunded_amount, 0) < oi.pay_amount)) "
+                            + "AND o.merchant_id = ? AND o.warehouse_id = ? AND oi.sku_id = ?",
                     inv.get("merchantId"), inv.get("warehouseId"), inv.get("skuId")).get("s"));
             int stock = ((Number) inv.get("stock")).intValue();
             int locked = ((Number) inv.get("lockedStock")).intValue();

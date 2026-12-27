@@ -90,14 +90,14 @@ public class MerchantMarketingController {
     // ============ 优惠券 ============
     @GetMapping("/coupons")
     public ApiResponse<List<Map<String, Object>>> coupons() {
-        Long merchantId = AuthContext.requireStaff("MERCHANT");
+        Long merchantId = AuthContext.requireActiveStaff("MERCHANT");
         return ApiResponse.ok(db.rows("SELECT * FROM coupon WHERE merchant_id = ? ORDER BY id DESC", merchantId));
     }
 
     @PostMapping("/coupons")
     @Audit(module = "marketing", action = "create-coupon")
     public ApiResponse<Map<String, Object>> createCoupon(@Valid @RequestBody CouponReq req) {
-        Long merchantId = AuthContext.requireStaff("MERCHANT");
+        Long merchantId = AuthContext.requireActiveStaff("MERCHANT");
         validateCoupon(req);
         long id = insertCoupon(db, merchantId, req);
         return ApiResponse.ok(db.row("SELECT * FROM coupon WHERE id = ?", id));
@@ -106,7 +106,7 @@ public class MerchantMarketingController {
     @PostMapping("/coupons/{id}/stop")
     @Audit(module = "marketing", action = "stop-coupon")
     public ApiResponse<Void> stopCoupon(@PathVariable Long id) {
-        Long merchantId = AuthContext.requireStaff("MERCHANT");
+        Long merchantId = AuthContext.requireActiveStaff("MERCHANT");
         int updated = db.update("UPDATE coupon SET status = 'STOPPED', updated_at = now() WHERE id = ? AND merchant_id = ?", id, merchantId);
         if (updated == 0) {
             throw new BizException(ErrorCode.NOT_FOUND, "优惠券不存在");
@@ -117,16 +117,20 @@ public class MerchantMarketingController {
     // ============ 满减 ============
     @GetMapping("/promotions")
     public ApiResponse<List<Map<String, Object>>> promotions() {
-        Long merchantId = AuthContext.requireStaff("MERCHANT");
+        Long merchantId = AuthContext.requireActiveStaff("MERCHANT");
         return ApiResponse.ok(db.rows("SELECT * FROM promotion WHERE merchant_id = ? ORDER BY id DESC", merchantId));
     }
 
     @PostMapping("/promotions")
     @Audit(module = "marketing", action = "create-promotion")
     public ApiResponse<Map<String, Object>> createPromotion(@Valid @RequestBody PromotionReq req) {
-        Long merchantId = AuthContext.requireStaff("MERCHANT");
+        Long merchantId = AuthContext.requireActiveStaff("MERCHANT");
         if (!req.endTime().isAfter(req.startTime())) {
             throw new BizException(ErrorCode.VALIDATION_ERROR, "结束时间必须晚于开始时间");
+        }
+        if (req.thresholdAmount() != null && req.thresholdAmount().compareTo(BigDecimal.ZERO) > 0
+                && req.reduceAmount().compareTo(req.thresholdAmount()) >= 0) {
+            throw new BizException(ErrorCode.VALIDATION_ERROR, "满减金额必须小于门槛金额");
         }
         long id = db.insert("INSERT INTO promotion (merchant_id, name, threshold_amount, reduce_amount, start_time, end_time, status) "
                         + "VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE')",
@@ -137,7 +141,7 @@ public class MerchantMarketingController {
     @PostMapping("/promotions/{id}/stop")
     @Audit(module = "marketing", action = "stop-promotion")
     public ApiResponse<Void> stopPromotion(@PathVariable Long id) {
-        Long merchantId = AuthContext.requireStaff("MERCHANT");
+        Long merchantId = AuthContext.requireActiveStaff("MERCHANT");
         int updated = db.update("UPDATE promotion SET status = 'STOPPED', updated_at = now() WHERE id = ? AND merchant_id = ?", id, merchantId);
         if (updated == 0) {
             throw new BizException(ErrorCode.NOT_FOUND, "满减活动不存在");
@@ -148,7 +152,7 @@ public class MerchantMarketingController {
     // ============ 秒杀 ============
     @GetMapping("/seckills")
     public ApiResponse<List<Map<String, Object>>> seckills() {
-        Long merchantId = AuthContext.requireStaff("MERCHANT");
+        Long merchantId = AuthContext.requireActiveStaff("MERCHANT");
         return ApiResponse.ok(db.rows(
                 "SELECT a.*, s.name AS spu_name, k.name AS sku_name, k.price AS original_price "
                         + "FROM seckill_activity a JOIN spu s ON s.id = a.spu_id JOIN sku k ON k.id = a.sku_id "
@@ -158,7 +162,7 @@ public class MerchantMarketingController {
     @PostMapping("/seckills")
     @Audit(module = "marketing", action = "create-seckill")
     public ApiResponse<Map<String, Object>> createSeckill(@Valid @RequestBody SeckillReq req) {
-        Long merchantId = AuthContext.requireStaff("MERCHANT");
+        Long merchantId = AuthContext.requireActiveStaff("MERCHANT");
         Map<String, Object> merchant = db.row("SELECT status FROM merchant WHERE id = ?", merchantId);
         if (merchant == null || !"APPROVED".equals(merchant.get("status"))) {
             throw new BizException(ErrorCode.MERCHANT_STATUS_INVALID, "商家当前状态不能创建秒杀活动");
@@ -195,7 +199,7 @@ public class MerchantMarketingController {
     @PostMapping("/seckills/{id}/stop")
     @Audit(module = "marketing", action = "stop-seckill")
     public ApiResponse<Void> stopSeckill(@PathVariable Long id) {
-        Long merchantId = AuthContext.requireStaff("MERCHANT");
+        Long merchantId = AuthContext.requireActiveStaff("MERCHANT");
         int updated = db.update("UPDATE seckill_activity SET status = 'STOPPED', updated_at = now() WHERE id = ? AND merchant_id = ? AND status IN ('PENDING','APPROVED')",
                 id, merchantId);
         if (updated == 0) {

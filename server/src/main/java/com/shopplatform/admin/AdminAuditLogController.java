@@ -69,7 +69,7 @@ public class AdminAuditLogController {
     public ApiResponse<Map<String, Object>> overview(@RequestParam(required = false) LocalDate start,
                                                      @RequestParam(required = false) LocalDate end) {
         AuthContext.requireAdmin(false);
-        LocalDate e = end != null ? end : LocalDate.now();
+        LocalDate e = end != null ? end : LocalDate.now(java.time.ZoneId.of("Asia/Shanghai"));
         LocalDate s = start != null ? start : e.minusDays(29);
         Map<String, Object> orders = db.row(
                 "SELECT count(*) AS order_count, COALESCE(sum(CASE WHEN status IN ('PAID','SHIPPED','COMPLETED') THEN pay_amount ELSE 0 END), 0) AS gmv, "

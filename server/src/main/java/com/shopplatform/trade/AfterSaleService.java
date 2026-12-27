@@ -45,6 +45,16 @@ public class AfterSaleService {
         if (!"REFUND_ONLY".equals(type) && !"RETURN_REFUND".equals(type)) {
             throw new BizException(ErrorCode.VALIDATION_ERROR, "售后类型无效");
         }
+        Map<String, Object> pre = db.row(
+                "SELECT oi.id AS item_id, oi.order_id, o.user_id FROM trade_order_item oi JOIN trade_order o ON o.id = oi.order_id WHERE oi.id = ?",
+                orderItemId);
+        if (pre == null || ((Number) pre.get("userId")).longValue() != userId) {
+            throw new BizException(ErrorCode.NOT_FOUND, "订单商品不存在");
+        }
+        long orderId = ((Number) pre.get("orderId")).longValue();
+        // 固定加锁顺序：先订单后订单项，避免并发重复申请售后
+        db.row("SELECT id FROM trade_order WHERE id = ? FOR UPDATE", orderId);
+        db.row("SELECT id FROM trade_order_item WHERE id = ? FOR UPDATE", orderItemId);
         Map<String, Object> item = db.row(
                 "SELECT oi.*, o.user_id, o.merchant_id, o.status AS order_status, o.complete_time, o.order_no, o.warehouse_id "
                         + "FROM trade_order_item oi JOIN trade_order o ON o.id = oi.order_id WHERE oi.id = ?", orderItemId);
@@ -58,7 +68,6 @@ public class AfterSaleService {
             throw new BizException(ErrorCode.AFTER_SALE_NOT_ALLOWED, "该商品已退款");
         }
         String orderStatus = String.valueOf(item.get("orderStatus"));
-        long orderId = ((Number) item.get("orderId")).longValue();
         int afterSaleDays = config.getInt("after_sale_days", 7);
         switch (orderStatus) {
             case "PAID" -> {
@@ -187,9 +196,22 @@ public class AfterSaleService {
         if (!"APPLYING".equals(row.get("status"))) {
             throw new BizException(ErrorCode.AFTER_SALE_STATUS_INVALID);
         }
+        Map<String, Object> state = db.row(
+                "SELECT o.status AS order_status, oi.refunded_amount FROM trade_order_item oi JOIN trade_order o ON o.id = oi.order_id WHERE oi.id = ?",
+                row.get("orderItemId"));
+        if (state == null) {
+            throw new BizException(ErrorCode.NOT_FOUND, "订单商品不存在");
+        }
+        String orderStatus = String.valueOf(state.get("orderStatus"));
         if ("REFUND_ONLY".equals(row.get("type"))) {
+            if (!"PAID".equals(orderStatus)) {
+                throw new BizException(ErrorCode.AFTER_SALE_NOT_ALLOWED, "订单已发货或已完成，仅退款仅适用于待发货订单，请拒绝后由用户重新申请退货退款");
+            }
             completeRefund(row);
         } else {
+            if (!"SHIPPED".equals(orderStatus) && !"COMPLETED".equals(orderStatus)) {
+                throw new BizException(ErrorCode.AFTER_SALE_NOT_ALLOWED, "订单尚未发货，请拒绝后由用户选择仅退款");
+            }
             db.update("UPDATE after_sale SET status = 'RETURNING', updated_at = now() WHERE id = ?", row.get("id"));
         }
         return merchantDetail(merchantId, afterSaleNo);
@@ -215,7 +237,7 @@ public class AfterSaleService {
             throw new BizException(ErrorCode.AFTER_SALE_STATUS_INVALID);
         }
         long orderId = ((Number) row.get("orderId")).longValue();
-        Map<String, Object> order = db.row("SELECT warehouse_id FROM trade_order WHERE id = ?", orderId);
+        Map<String, Object> order = db.row("SELECT * FROM trade_order WHERE id = ? FOR UPDATE", orderId);
         Map<String, Object> item = db.row("SELECT sku_id, quantity FROM trade_order_item WHERE id = ?", row.get("orderItemId"));
         inventoryService.applyMovement(((Number) order.get("warehouseId")).longValue(), merchantId,
                 ((Number) item.get("skuId")).longValue(), "RETURN_IN", ((Number) item.get("quantity")).intValue(),
@@ -239,16 +261,73 @@ public class AfterSaleService {
         long itemId = ((Number) afterSale.get("orderItemId")).longValue();
         long merchantId = ((Number) afterSale.get("merchantId")).longValue();
         BigDecimal amount = MoneyUtils.scale((BigDecimal) afterSale.get("refundAmount"));
+
+        // 加锁顺序：订单 → 订单项 → 支付单
+        Map<String, Object> order = db.row("SELECT * FROM trade_order WHERE id = ? FOR UPDATE", orderId);
+        if (order == null) {
+            throw new BizException(ErrorCode.NOT_FOUND, "订单不存在");
+        }
+        Map<String, Object> item = db.row("SELECT * FROM trade_order_item WHERE id = ? FOR UPDATE", itemId);
+        if (item == null) {
+            throw new BizException(ErrorCode.NOT_FOUND, "订单商品不存在");
+        }
+        BigDecimal pay = MoneyUtils.scale((BigDecimal) item.get("payAmount"));
+        BigDecimal alreadyRefunded = MoneyUtils.nz((BigDecimal) item.get("refundedAmount"));
+        if (alreadyRefunded.compareTo(BigDecimal.ZERO) != 0 || amount.compareTo(pay) != 0) {
+            throw new BizException(ErrorCode.AFTER_SALE_STATUS_INVALID, "商品已退款或退款金额异常");
+        }
+        String orderStatus = String.valueOf(order.get("status"));
+        boolean wasCompleted = "COMPLETED".equals(orderStatus);
+
         Map<String, Object> payment = db.row(
-                "SELECT * FROM payment WHERE order_id = ? AND status = 'SUCCESS' AND refunded_amount < amount ORDER BY id LIMIT 1", orderId);
+                "SELECT * FROM payment WHERE order_id = ? AND status = 'SUCCESS' AND refunded_amount < amount ORDER BY id LIMIT 1 FOR UPDATE",
+                orderId);
         if (payment == null) {
             throw new BizException(ErrorCode.CONFLICT, "找不到可退款的支付单");
         }
         paymentService.refund(payment, amount, "AFTER_SALE", itemId, afterSaleId, "售后退款：" + afterSale.get("reason"));
         db.update("UPDATE trade_order SET refund_amount = refund_amount + ?, updated_at = now() WHERE id = ?", amount, orderId);
         db.update("UPDATE trade_order_item SET refunded_amount = refunded_amount + ? WHERE id = ?", amount, itemId);
-        db.insert("INSERT INTO merchant_ledger (merchant_id, type, amount, order_id, order_item_id, after_sale_id, remark) VALUES (?, 'REFUND_DEDUCT', ?, ?, ?, ?, ?)",
-                merchantId, amount.negate(), orderId, itemId, afterSaleId, "售后退款扣减");
+
+        if (wasCompleted) {
+            // 已完成订单已确认过收入与佣金：退款扣减收入，并冲回对应平台佣金
+            db.insert("INSERT INTO merchant_ledger (merchant_id, type, amount, order_id, order_item_id, after_sale_id, remark) "
+                            + "VALUES (?, 'REFUND_DEDUCT', ?, ?, ?, ?, ?)",
+                    merchantId, amount.negate(), orderId, itemId, afterSaleId, "售后退款扣减");
+            BigDecimal commissionSum = MoneyUtils.nz((BigDecimal) db.row(
+                    "SELECT COALESCE(sum(amount), 0) AS s FROM merchant_ledger WHERE order_item_id = ? AND type = 'COMMISSION'",
+                    itemId).get("s"));
+            if (commissionSum.compareTo(BigDecimal.ZERO) < 0) {
+                db.insert("INSERT INTO merchant_ledger (merchant_id, type, amount, order_id, order_item_id, after_sale_id, remark) "
+                                + "VALUES (?, 'COMMISSION', ?, ?, ?, ?, ?)",
+                        merchantId, commissionSum.negate(), orderId, itemId, afterSaleId, "售后退款冲回平台佣金");
+            }
+        } else if ("PAID".equals(orderStatus)) {
+            // 未发货订单退款：释放下单时锁定的库存（在库数量不变）
+            long warehouseId = ((Number) order.get("warehouseId")).longValue();
+            long skuId = ((Number) item.get("skuId")).longValue();
+            int quantity = ((Number) item.get("quantity")).intValue();
+            inventoryService.releaseLocked(warehouseId, skuId, quantity);
+            Object seckillId = item.get("seckillActivityId");
+            if (seckillId != null) {
+                db.update("UPDATE seckill_activity SET sold_count = sold_count - ?, updated_at = now() WHERE id = ? AND sold_count >= ?",
+                        quantity, ((Number) seckillId).longValue(), quantity);
+            }
+        }
+
+        long remaining = db.count(
+                "SELECT count(*) FROM trade_order_item WHERE order_id = ? AND COALESCE(refunded_amount, 0) < pay_amount", orderId);
+        if (remaining == 0 && ("PAID".equals(orderStatus) || "SHIPPED".equals(orderStatus))) {
+            int closed = db.update(
+                    "UPDATE trade_order SET status = 'REFUNDED', version = version + 1, updated_at = now() WHERE id = ? AND status = ?",
+                    orderId, orderStatus);
+            if (closed > 0) {
+                db.update("UPDATE payment SET status = 'CLOSED', updated_at = now() WHERE order_id = ? AND status = 'PENDING'", orderId);
+                db.insert("INSERT INTO trade_order_log (order_id, from_status, to_status, operator_type, operator_id, remark) "
+                        + "VALUES (?, ?, 'REFUNDED', 'MERCHANT', ?, '售后退款完成，订单关闭')",
+                        orderId, orderStatus, merchantId);
+            }
+        }
         db.update("UPDATE after_sale SET status = 'REFUNDED', refunded_at = now(), updated_at = now() WHERE id = ?", afterSaleId);
     }
 }

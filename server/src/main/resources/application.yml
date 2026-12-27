@@ -13,6 +13,8 @@ spring:
     username: ${SPRING_DATASOURCE_USERNAME:shop}
     password: ${SPRING_DATASOURCE_PASSWORD:shop_dev_pw}
     driver-class-name: org.postgresql.Driver
+    hikari:
+      connection-init-sql: SET TIME ZONE 'Asia/Shanghai'
   data:
     redis:
       host: ${SPRING_DATA_REDIS_HOST:localhost}

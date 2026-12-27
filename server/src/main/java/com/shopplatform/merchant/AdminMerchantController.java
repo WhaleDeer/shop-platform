@@ -93,6 +93,7 @@ public class AdminMerchantController {
         }
         if (Boolean.TRUE.equals(req.approve())) {
             db.update("UPDATE merchant SET status = 'APPROVED', reject_reason = NULL, updated_at = now() WHERE id = ?", id);
+            ensureDefaultWarehouse(id, merchant);
         } else {
             if (req.rejectReason() == null || req.rejectReason().isBlank()) {
                 throw new BizException(ErrorCode.VALIDATION_ERROR, "拒绝原因不能为空");
@@ -134,6 +135,21 @@ public class AdminMerchantController {
         }
         db.update("UPDATE merchant SET status = 'APPROVED', updated_at = now() WHERE id = ?", id);
         return ApiResponse.ok(requireMerchant(id));
+    }
+
+    private void ensureDefaultWarehouse(long merchantId, Map<String, Object> merchant) {
+        if (db.count("SELECT count(*) FROM warehouse WHERE merchant_id = ? AND is_default = true", merchantId) > 0) {
+            return;
+        }
+        Map<String, Object> existing = db.row(
+                "SELECT id FROM warehouse WHERE merchant_id = ? ORDER BY (code = 'MAIN') DESC, id LIMIT 1", merchantId);
+        if (existing != null) {
+            db.update("UPDATE warehouse SET is_default = true, updated_at = now() WHERE id = ?", existing.get("id"));
+            return;
+        }
+        db.insert("INSERT INTO warehouse (merchant_id, name, code, address, contact, phone, is_default, status) "
+                        + "VALUES (?, '默认仓', 'MAIN', '默认仓库地址', ?, ?, true, 'ENABLE')",
+                merchantId, merchant.get("contactName"), merchant.get("contactPhone"));
     }
 
     private Map<String, Object> requireMerchant(Long id) {

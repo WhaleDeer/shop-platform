@@ -59,7 +59,7 @@ public class AdminFinanceController {
     @Audit(module = "settlement", action = "run")
     public ApiResponse<Map<String, Object>> runSettlements(@RequestParam(required = false) LocalDate date) {
         AuthContext.requireAdmin(false);
-        return ApiResponse.ok(settlementService.runForDate(date == null ? LocalDate.now() : date));
+        return ApiResponse.ok(settlementService.runForDate(date == null ? LocalDate.now(java.time.ZoneId.of("Asia/Shanghai")) : date));
     }
 
     @PostMapping("/settlements/{id}/confirm")
@@ -120,7 +120,7 @@ public class AdminFinanceController {
     @Audit(module = "reconciliation", action = "run")
     public ApiResponse<Map<String, Object>> runReconciliation(@RequestBody(required = false) RunReconciliationReq req) {
         AuthContext.requireAdmin(false);
-        LocalDate date = req == null || req.date() == null ? LocalDate.now() : req.date();
+        LocalDate date = req == null || req.date() == null ? LocalDate.now(java.time.ZoneId.of("Asia/Shanghai")) : req.date();
         return ApiResponse.ok(reconciliationService.runForDate(date));
     }
 

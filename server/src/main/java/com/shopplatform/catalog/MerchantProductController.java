@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
@@ -44,7 +45,8 @@ public class MerchantProductController {
     }
 
     public record ProductReq(@NotNull Long categoryId, @NotBlank String name, String subtitle, String mainImage,
-                             Object images, String description, Object attrs, Object specDef, List<SkuReq> skus) {
+                             Object images, String description, Object attrs, Object specDef,
+                             @Valid List<SkuReq> skus) {
     }
 
     public record SkuStatusReq(@NotBlank String status) {
@@ -66,7 +68,7 @@ public class MerchantProductController {
                                                              @RequestParam(required = false) String status,
                                                              @RequestParam(defaultValue = "1") int page,
                                                              @RequestParam(defaultValue = "10") int pageSize) {
-        Long merchantId = AuthContext.requireStaff("MERCHANT");
+        Long merchantId = AuthContext.requireActiveStaff("MERCHANT");
         StringBuilder where = new StringBuilder(" FROM spu s LEFT JOIN category c ON c.id = s.category_id WHERE s.merchant_id = ? ");
         StringBuilder args = new StringBuilder();
         Object[] baseArgs;
@@ -100,7 +102,7 @@ public class MerchantProductController {
 
     @GetMapping("/products/{id}")
     public ApiResponse<Map<String, Object>> detail(@PathVariable Long id) {
-        Long merchantId = AuthContext.requireStaff("MERCHANT");
+        Long merchantId = AuthContext.requireActiveStaff("MERCHANT");
         Map<String, Object> spu = db.row("SELECT s.*, c.name AS category_name FROM spu s LEFT JOIN category c ON c.id = s.category_id WHERE s.id = ? AND s.merchant_id = ?", id, merchantId);
         if (spu == null) {
             throw new BizException(ErrorCode.NOT_FOUND, "商品不存在");
@@ -113,8 +115,9 @@ public class MerchantProductController {
 
     @PostMapping("/products")
     @Audit(module = "product", action = "create")
+    @Transactional(rollbackFor = Exception.class)
     public ApiResponse<Map<String, Object>> create(@Valid @RequestBody ProductReq req) {
-        Long merchantId = AuthContext.requireStaff("MERCHANT");
+        Long merchantId = AuthContext.requireActiveStaff("MERCHANT");
         categoryService.validateCategoryForProduct(req.categoryId());
         if (req.skus() == null || req.skus().isEmpty()) {
             throw new BizException(ErrorCode.VALIDATION_ERROR, "至少需要一个 SKU");
@@ -132,8 +135,9 @@ public class MerchantProductController {
 
     @PutMapping("/products/{id}")
     @Audit(module = "product", action = "update")
+    @Transactional(rollbackFor = Exception.class)
     public ApiResponse<Map<String, Object>> update(@PathVariable Long id, @Valid @RequestBody ProductReq req) {
-        Long merchantId = AuthContext.requireStaff("MERCHANT");
+        Long merchantId = AuthContext.requireActiveStaff("MERCHANT");
         Map<String, Object> spu = db.row("SELECT id FROM spu WHERE id = ? AND merchant_id = ?", id, merchantId);
         if (spu == null) {
             throw new BizException(ErrorCode.NOT_FOUND, "商品不存在");
@@ -168,7 +172,7 @@ public class MerchantProductController {
     @PostMapping("/products/{id}/publish")
     @Audit(module = "product", action = "publish")
     public ApiResponse<Void> publish(@PathVariable Long id) {
-        Long merchantId = AuthContext.requireStaff("MERCHANT");
+        Long merchantId = AuthContext.requireActiveStaff("MERCHANT");
         Map<String, Object> spu = db.row("SELECT s.id, s.category_id, s.status, m.status AS merchant_status, c.level AS category_level "
                 + "FROM spu s JOIN merchant m ON m.id = s.merchant_id LEFT JOIN category c ON c.id = s.category_id "
                 + "WHERE s.id = ? AND s.merchant_id = ?", id, merchantId);
@@ -185,6 +189,16 @@ public class MerchantProductController {
         if (validSku == 0) {
             throw new BizException(ErrorCode.VALIDATION_ERROR, "至少需要一个启用且价格大于 0 的 SKU");
         }
+        Map<String, Object> warehouse = db.row("SELECT id FROM warehouse WHERE merchant_id = ? AND is_default = true LIMIT 1", merchantId);
+        if (warehouse == null) {
+            throw new BizException(ErrorCode.CONFLICT, "请先配置默认仓库后再上架商品");
+        }
+        long available = db.count(
+                "SELECT COALESCE(sum(i.stock - i.locked_stock), 0) FROM inventory i JOIN sku k ON k.id = i.sku_id "
+                        + "WHERE k.spu_id = ? AND k.status = 'ENABLE' AND i.warehouse_id = ?", id, warehouse.get("id"));
+        if (available <= 0) {
+            throw new BizException(ErrorCode.VALIDATION_ERROR, "默认仓暂无可售库存，请先入库后再上架");
+        }
         db.update("UPDATE spu SET status = 'ON_SALE', updated_at = now() WHERE id = ?", id);
         return ApiResponse.ok();
     }
@@ -192,7 +206,7 @@ public class MerchantProductController {
     @PostMapping("/products/{id}/off-sale")
     @Audit(module = "product", action = "off-sale")
     public ApiResponse<Void> offSale(@PathVariable Long id) {
-        Long merchantId = AuthContext.requireStaff("MERCHANT");
+        Long merchantId = AuthContext.requireActiveStaff("MERCHANT");
         int updated = db.update("UPDATE spu SET status = 'OFF_SALE', updated_at = now() WHERE id = ? AND merchant_id = ?", id, merchantId);
         if (updated == 0) {
             throw new BizException(ErrorCode.NOT_FOUND, "商品不存在");
@@ -203,13 +217,23 @@ public class MerchantProductController {
     @PutMapping("/skus/{id}/status")
     @Audit(module = "product", action = "sku-status")
     public ApiResponse<Void> skuStatus(@PathVariable Long id, @Valid @RequestBody SkuStatusReq req) {
-        Long merchantId = AuthContext.requireStaff("MERCHANT");
+        Long merchantId = AuthContext.requireActiveStaff("MERCHANT");
         if (!"ENABLE".equals(req.status()) && !"DISABLE".equals(req.status())) {
             throw new BizException(ErrorCode.VALIDATION_ERROR, "状态无效");
         }
-        Map<String, Object> sku = db.row("SELECT id, spu_id FROM sku WHERE id = ? AND merchant_id = ?", id, merchantId);
+        Map<String, Object> sku = db.row("SELECT id, spu_id, status FROM sku WHERE id = ? AND merchant_id = ?", id, merchantId);
         if (sku == null) {
             throw new BizException(ErrorCode.NOT_FOUND, "SKU 不存在");
+        }
+        long spuId = ((Number) sku.get("spuId")).longValue();
+        if ("DISABLE".equals(req.status()) && "ENABLE".equals(sku.get("status"))) {
+            long others = db.count("SELECT count(*) FROM sku WHERE spu_id = ? AND status = 'ENABLE' AND id <> ?", spuId, id);
+            if (others == 0) {
+                Map<String, Object> spu = db.row("SELECT status FROM spu WHERE id = ?", spuId);
+                if (spu != null && "ON_SALE".equals(spu.get("status"))) {
+                    throw new BizException(ErrorCode.CONFLICT, "至少保留一个启用 SKU；如需停用请先下架商品");
+                }
+            }
         }
         db.update("UPDATE sku SET status = ?, updated_at = now() WHERE id = ?", req.status(), id);
         recalcPrice(((Number) sku.get("spuId")).longValue());
@@ -218,6 +242,13 @@ public class MerchantProductController {
 
     private void insertSkus(long spuId, long merchantId, List<SkuReq> skus) {
         for (SkuReq s : skus) {
+            if (s.price() == null || s.price().compareTo(BigDecimal.ZERO) <= 0) {
+                throw new BizException(ErrorCode.VALIDATION_ERROR, "SKU 价格必须大于 0");
+            }
+            String status = s.status() != null && !s.status().isBlank() ? s.status() : "ENABLE";
+            if (!"ENABLE".equals(status) && !"DISABLE".equals(status)) {
+                throw new BizException(ErrorCode.VALIDATION_ERROR, "SKU 状态无效");
+            }
             long exists = db.count("SELECT count(*) FROM sku WHERE sku_code = ?", s.skuCode().trim());
             if (exists > 0) {
                 throw new BizException(ErrorCode.CONFLICT, "SKU 编码已存在: " + s.skuCode());
@@ -226,8 +257,7 @@ public class MerchantProductController {
                             + "VALUES (?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?)",
                     spuId, merchantId, s.skuCode().trim(), s.name().trim(),
                     s.specs() == null ? "{}" : json(s.specs()), s.price(),
-                    s.status() != null && !s.status().isBlank() ? s.status() : "ENABLE",
-                    s.imageUrl(), s.warnStock() == null ? 0 : s.warnStock());
+                    status, s.imageUrl(), s.warnStock() == null ? 0 : s.warnStock());
         }
     }
 

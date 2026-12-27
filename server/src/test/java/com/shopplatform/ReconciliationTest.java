@@ -105,12 +105,18 @@ class ReconciliationTest extends BaseIntegrationTest {
         assertEquals(0, new BigDecimal("650.00").compareTo((BigDecimal) db.row(
                 "SELECT balance FROM wallet WHERE owner_type = 'USER' AND owner_id = ?", user.userId()).get("balance")));
 
-        // 结算（gross 200, commission 10, refund 100, net 90）→ 确认 → 打款；商家提现申请 10
+        // 未支付订单的锁定库存也应被对账计入，且不误报 STOCK MISMATCH
+        ResponseEntity<Map> pending = post("/api/orders",
+                Map.of("items", List.of(Map.of("skuId", skuId, "quantity", 1)), "addressId", user.addressId(), "coupons", List.of()), user.token());
+        assertEquals(200, pending.getStatusCode().value());
+
+        // 结算（gross 200, commission 10-5=5（退款冲回佣金）, refund 100, net 95）→ 确认 → 打款；商家提现申请 10
         String admin = adminToken();
         String today = LocalDate.now().toString();
         assertEquals(200, post("/api/admin/finance/settlements/run?date=" + today, null, admin).getStatusCode().value());
         Map<String, Object> settlement = db.row("SELECT * FROM settlement WHERE merchant_id = ?", shop.merchantId());
-        assertEquals(0, new BigDecimal("90.00").compareTo((BigDecimal) settlement.get("netAmount")));
+        assertEquals(0, new BigDecimal("95.00").compareTo((BigDecimal) settlement.get("netAmount")));
+        assertEquals(0, new BigDecimal("5.00").compareTo((BigDecimal) settlement.get("commissionAmount")));
         long settlementId = ((Number) settlement.get("id")).longValue();
         assertEquals(200, post("/api/admin/finance/settlements/" + settlementId + "/confirm", null, admin).getStatusCode().value());
         assertEquals(200, post("/api/admin/finance/settlements/" + settlementId + "/pay", null, admin).getStatusCode().value());

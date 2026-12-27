@@ -65,9 +65,9 @@ public class PayCallbackController {
         if (!MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), signature.getBytes(StandardCharsets.UTF_8))) {
             return badRequest();
         }
-        // nonce 重放：直接返回 SUCCESS 不重复处理
-        Boolean first = redis.opsForValue().setIfAbsent("sim:nonce:" + nonce, "1", Duration.ofSeconds(600));
-        if (!Boolean.TRUE.equals(first)) {
+        String nonceKey = "sim:nonce:" + nonce;
+        // nonce 重放：已成功处理过的通知直接返回 SUCCESS 不重复处理
+        if (Boolean.TRUE.equals(redis.hasKey(nonceKey))) {
             return ResponseEntity.ok("SUCCESS");
         }
         try {
@@ -82,11 +82,13 @@ public class PayCallbackController {
                 return badRequest();
             }
             paymentService.handleCallback(bizType, outTradeNo, channelTradeNo, channel, amount, status);
-            return ResponseEntity.ok("SUCCESS");
         } catch (Exception e) {
+            // 处理失败时不记录 nonce，允许通知方重试
             log.error("模拟支付回调处理失败 channel={} body={}", channel, rawBody, e);
             return ResponseEntity.status(500).contentType(MediaType.TEXT_PLAIN).body("FAIL");
         }
+        redis.opsForValue().setIfAbsent(nonceKey, "1", Duration.ofSeconds(600));
+        return ResponseEntity.ok("SUCCESS");
     }
 
     private ResponseEntity<String> badRequest() {

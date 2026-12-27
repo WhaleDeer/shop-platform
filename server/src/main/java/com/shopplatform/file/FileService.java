@@ -55,7 +55,7 @@ public class FileService {
         if (contentType == null || !contentTypeMatches(magic, contentType)) {
             throw new BizException(ErrorCode.VALIDATION_ERROR, "Content-Type 不被允许");
         }
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Shanghai"));
         String subDir = String.format("%04d/%02d", today.getYear(), today.getMonthValue());
         String fileName = UUID.randomUUID().toString().replace("-", "") + "." + normalizedExt;
         try {

@@ -50,7 +50,7 @@ public class MerchantStaffController {
 
     @GetMapping
     public ApiResponse<List<Map<String, Object>>> list() {
-        Long merchantId = AuthContext.requireMerchantOwner();
+        Long merchantId = AuthContext.requireActiveStaff("MERCHANT", "OWNER");
         return ApiResponse.ok(db.rows(
                 "SELECT ms.id, ms.merchant_id, ms.account_id, ms.dept, ms.staff_role, ms.status, ms.created_at, "
                         + "a.login_name, a.nickname, a.status AS account_status "
@@ -60,7 +60,7 @@ public class MerchantStaffController {
     @PostMapping
     @Audit(module = "staff", action = "create")
     public ApiResponse<Map<String, Object>> create(@Valid @RequestBody CreateStaffReq req) {
-        Long merchantId = AuthContext.requireMerchantOwner();
+        Long merchantId = AuthContext.requireActiveStaff("MERCHANT", "OWNER");
         validateDeptRole(req.dept(), req.staffRole());
         if ("OWNER".equals(req.staffRole())) {
             throw new BizException(ErrorCode.VALIDATION_ERROR, "不能通过员工接口创建店主账号");
@@ -82,7 +82,7 @@ public class MerchantStaffController {
     @PutMapping("/{id}")
     @Audit(module = "staff", action = "update-status")
     public ApiResponse<Map<String, Object>> updateStatus(@PathVariable Long id, @Valid @RequestBody StatusReq req) {
-        Long merchantId = AuthContext.requireMerchantOwner();
+        Long merchantId = AuthContext.requireActiveStaff("MERCHANT", "OWNER");
         if (!"ACTIVE".equals(req.status()) && !"DISABLED".equals(req.status())) {
             throw new BizException(ErrorCode.VALIDATION_ERROR, "状态无效");
         }
@@ -91,6 +91,9 @@ public class MerchantStaffController {
             throw new BizException(ErrorCode.VALIDATION_ERROR, "不能禁用店主账号");
         }
         db.update("UPDATE merchant_staff SET status = ?, updated_at = now() WHERE id = ?", req.status(), id);
+        if ("DISABLED".equals(req.status())) {
+            authService.revokeSessions(((Number) staff.get("accountId")).longValue());
+        }
         return ApiResponse.ok(db.row(
                 "SELECT ms.id, ms.merchant_id, ms.account_id, ms.dept, ms.staff_role, ms.status, a.login_name, a.nickname "
                         + "FROM merchant_staff ms JOIN account a ON a.id = ms.account_id WHERE ms.id = ?", id));
@@ -99,11 +102,12 @@ public class MerchantStaffController {
     @PutMapping("/{id}/password")
     @Audit(module = "staff", action = "reset-password")
     public ApiResponse<Void> resetPassword(@PathVariable Long id, @Valid @RequestBody PasswordReq req) {
-        Long merchantId = AuthContext.requireMerchantOwner();
+        Long merchantId = AuthContext.requireActiveStaff("MERCHANT", "OWNER");
         Map<String, Object> staff = requireStaff(merchantId, id);
         authService.validatePassword(req.newPassword());
         db.update("UPDATE account SET password_hash = ?, updated_at = now() WHERE id = ?",
                 passwordEncoder.encode(req.newPassword()), staff.get("accountId"));
+        authService.revokeSessions(((Number) staff.get("accountId")).longValue());
         return ApiResponse.ok();
     }
 

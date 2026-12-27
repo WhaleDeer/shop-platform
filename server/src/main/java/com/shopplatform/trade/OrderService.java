@@ -8,6 +8,7 @@ import com.shopplatform.common.ErrorCode;
 import com.shopplatform.common.MoneyUtils;
 import com.shopplatform.common.OrderNoGenerator;
 import com.shopplatform.common.PageResult;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import org.springframework.stereotype.Service;
@@ -45,8 +46,8 @@ public class OrderService {
     public record CouponItemReq(@NotNull Long merchantId, @NotNull Long userCouponId) {
     }
 
-    public record CreateOrderReq(@NotNull List<OrderItemReq> items, @NotNull Long addressId,
-                                 List<CouponItemReq> coupons, String userRemark) {
+    public record CreateOrderReq(@NotNull @Valid List<OrderItemReq> items, @NotNull Long addressId,
+                                 @Valid List<CouponItemReq> coupons, String userRemark) {
     }
 
     public record SeckillOrderReq(@NotNull Long activityId, @NotNull @Min(1) Integer quantity, @NotNull Long addressId) {
@@ -69,6 +70,9 @@ public class OrderService {
         if (!"ENABLE".equals(sku.get("skuStatus")) || !"ON_SALE".equals(sku.get("spuStatus"))
                 || !"APPROVED".equals(sku.get("merchantStatus")) || !"OPEN".equals(sku.get("openStatus"))) {
             throw new BizException(ErrorCode.CONFLICT, "商品已下架或店铺暂停营业：" + sku.get("spuName"));
+        }
+        if (MoneyUtils.nz((BigDecimal) sku.get("price")).compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BizException(ErrorCode.VALIDATION_ERROR, "商品价格异常，请联系商家");
         }
         return sku;
     }
@@ -115,6 +119,9 @@ public class OrderService {
         Set<Long> seen = new HashSet<>();
         Map<Long, List<Map<String, Object>>> groups = new LinkedHashMap<>();
         for (OrderItemReq it : items) {
+            if (it.skuId() == null || it.quantity() == null || it.quantity() < 1) {
+                throw new BizException(ErrorCode.VALIDATION_ERROR, "商品数量必须大于 0");
+            }
             if (!seen.add(it.skuId())) {
                 throw new BizException(ErrorCode.VALIDATION_ERROR, "存在重复的 SKU");
             }
@@ -161,8 +168,7 @@ public class OrderService {
             if (promo != null) {
                 promotionId = ((Number) promo.get("id")).longValue();
                 promotionName = (String) promo.get("name");
-                BigDecimal reduce = (BigDecimal) promo.get("reduceAmount");
-                promotionReduce = MoneyUtils.scale(reduce.min(itemAmount));
+                promotionReduce = effectivePromotionReduce(itemAmount, promo);
             }
             BigDecimal payable = MoneyUtils.scale(itemAmount.subtract(promotionReduce));
             Map<String, Object> g = new LinkedHashMap<>();
@@ -211,6 +217,68 @@ public class OrderService {
         return result;
     }
 
+    private BigDecimal effectivePromotionReduce(BigDecimal itemAmount, Map<String, Object> promo) {
+        BigDecimal reduce = MoneyUtils.scale((BigDecimal) promo.get("reduceAmount"));
+        BigDecimal cap = MoneyUtils.scale(itemAmount.subtract(MoneyUtils.MIN_PAY));
+        if (cap.compareTo(BigDecimal.ZERO) < 0) {
+            cap = MoneyUtils.ZERO;
+        }
+        if (reduce.compareTo(cap) > 0) {
+            reduce = cap;
+        }
+        return reduce.compareTo(BigDecimal.ZERO) < 0 ? MoneyUtils.ZERO : reduce;
+    }
+
+    /**
+     * 折扣分摊：换算成“分”，先按比例向下取整，剩余分数按余数从大到小逐分补齐。
+     * 保证 sum(allocations) == discountTotal，且 0 <= allocation_i <= itemAmount_i。
+     */
+    private List<BigDecimal> allocateDiscount(BigDecimal discountTotal, List<Line> lines) {
+        int n = lines.size();
+        List<BigDecimal> allocations = new ArrayList<>(n);
+        for (int i = 0; i < n; i++) {
+            allocations.add(MoneyUtils.ZERO);
+        }
+        long discountCents = discountTotal.movePointRight(2).longValueExact();
+        if (discountCents == 0) {
+            return allocations;
+        }
+        long[] itemCents = new long[n];
+        long totalCents = 0;
+        for (int i = 0; i < n; i++) {
+            itemCents[i] = lines.get(i).itemAmount().movePointRight(2).longValueExact();
+            totalCents += itemCents[i];
+        }
+        long[] allocCents = new long[n];
+        long[] remainders = new long[n];
+        long allocated = 0;
+        for (int i = 0; i < n; i++) {
+            long numerator = discountCents * itemCents[i];
+            allocCents[i] = numerator / totalCents;
+            remainders[i] = numerator % totalCents;
+            allocated += allocCents[i];
+        }
+        long leftover = discountCents - allocated;
+        List<Integer> order = new ArrayList<>(n);
+        for (int i = 0; i < n; i++) {
+            order.add(i);
+        }
+        order.sort((a, b) -> {
+            int cmp = Long.compare(remainders[b], remainders[a]);
+            return cmp != 0 ? cmp : Integer.compare(a, b);
+        });
+        for (int k = 0; k < leftover && k < n; k++) {
+            allocCents[order.get(k)]++;
+        }
+        for (int i = 0; i < n; i++) {
+            if (allocCents[i] < 0 || allocCents[i] > itemCents[i]) {
+                throw new BizException(ErrorCode.INTERNAL_ERROR, "订单金额分摊异常");
+            }
+            allocations.set(i, BigDecimal.valueOf(allocCents[i]).movePointLeft(2));
+        }
+        return allocations;
+    }
+
     private String createSingleOrder(Long userId, long merchantId, List<Map<String, Object>> groupLines,
                                      Map<String, Object> address, Long userCouponId, String userRemark) {
         long warehouseId = requireDefaultWarehouse(merchantId);
@@ -224,7 +292,7 @@ public class OrderService {
         BigDecimal promotionReduce = MoneyUtils.ZERO;
         if (promo != null) {
             promotionId = ((Number) promo.get("id")).longValue();
-            promotionReduce = MoneyUtils.scale(((BigDecimal) promo.get("reduceAmount")).min(itemAmount));
+            promotionReduce = effectivePromotionReduce(itemAmount, promo);
         }
 
         BigDecimal couponDiscount = MoneyUtils.ZERO;
@@ -264,30 +332,26 @@ public class OrderService {
             }
         }
 
-        BigDecimal discountTotal = MoneyUtils.scale(promotionReduce.add(couponDiscount));
         BigDecimal maxDiscount = MoneyUtils.scale(itemAmount.subtract(MoneyUtils.MIN_PAY));
         if (maxDiscount.compareTo(BigDecimal.ZERO) < 0) {
             maxDiscount = MoneyUtils.ZERO;
         }
-        if (discountTotal.compareTo(maxDiscount) > 0) {
-            discountTotal = maxDiscount;
+        BigDecimal totalDiscount = MoneyUtils.scale(promotionReduce.add(couponDiscount));
+        if (totalDiscount.compareTo(maxDiscount) > 0) {
+            totalDiscount = maxDiscount;
+        }
+        BigDecimal discountTotal = totalDiscount;
+        BigDecimal orderCouponDiscount = MoneyUtils.scale(discountTotal.subtract(promotionReduce));
+        if (orderCouponDiscount.compareTo(BigDecimal.ZERO) < 0) {
+            throw new BizException(ErrorCode.INTERNAL_ERROR, "订单优惠计算异常");
         }
         BigDecimal payAmount = MoneyUtils.scale(itemAmount.subtract(discountTotal));
-        BigDecimal orderCouponDiscount = MoneyUtils.scale(discountTotal.subtract(promotionReduce));
-
-        // 分摊折扣
-        List<BigDecimal> allocations = new ArrayList<>();
-        BigDecimal allocated = MoneyUtils.ZERO;
-        for (int i = 0; i < lines.size(); i++) {
-            BigDecimal alloc;
-            if (i == lines.size() - 1) {
-                alloc = MoneyUtils.scale(discountTotal.subtract(allocated));
-            } else {
-                alloc = discountTotal.multiply(lines.get(i).itemAmount()).divide(itemAmount, 2, RoundingMode.HALF_UP);
-                allocated = allocated.add(alloc);
-            }
-            allocations.add(alloc);
+        if (payAmount.compareTo(MoneyUtils.MIN_PAY) < 0) {
+            throw new BizException(ErrorCode.INTERNAL_ERROR, "订单应付金额异常");
         }
+
+        // 分摊折扣：按分最大余数法，保证每项折扣非负且不超过商品小计
+        List<BigDecimal> allocations = allocateDiscount(discountTotal, lines);
         BigDecimal sumPay = MoneyUtils.ZERO;
         for (int i = 0; i < lines.size(); i++) {
             sumPay = MoneyUtils.scale(sumPay.add(lines.get(i).itemAmount().subtract(allocations.get(i))));
@@ -360,6 +424,9 @@ public class OrderService {
             throw new BizException(ErrorCode.CONFLICT, "秒杀活动未通过审核或已停止");
         }
         int qty = req.quantity();
+        if (qty < 1) {
+            throw new BizException(ErrorCode.VALIDATION_ERROR, "秒杀数量必须大于 0");
+        }
         int updated = db.update(
                 "UPDATE seckill_activity SET sold_count = sold_count + ?, updated_at = now() "
                         + "WHERE id = ? AND status = 'APPROVED' AND now() BETWEEN start_time AND end_time AND sold_count + ? <= seckill_stock",
@@ -492,10 +559,16 @@ public class OrderService {
         long merchantId = ((Number) order.get("merchantId")).longValue();
         Map<String, Object> merchant = db.row("SELECT commission_rate FROM merchant WHERE id = ?", merchantId);
         BigDecimal rate = merchant == null ? BigDecimal.ZERO : MoneyUtils.nz((BigDecimal) merchant.get("commissionRate"));
-        List<Map<String, Object>> items = db.rows("SELECT id, pay_amount FROM trade_order_item WHERE order_id = ? ORDER BY id", orderId);
+        List<Map<String, Object>> items = db.rows(
+                "SELECT id, pay_amount, refunded_amount FROM trade_order_item WHERE order_id = ? ORDER BY id", orderId);
         for (Map<String, Object> item : items) {
             long itemId = ((Number) item.get("id")).longValue();
             BigDecimal pay = MoneyUtils.scale((BigDecimal) item.get("payAmount"));
+            BigDecimal refunded = MoneyUtils.nz((BigDecimal) item.get("refundedAmount"));
+            if (refunded.compareTo(pay) >= 0) {
+                // 商品已在完成前全额售后退款，不确认收入与平台佣金
+                continue;
+            }
             db.insert("INSERT INTO merchant_ledger (merchant_id, type, amount, order_id, order_item_id, remark) VALUES (?, 'SALE_INCOME', ?, ?, ?, ?)",
                     merchantId, pay, orderId, itemId, "订单完成销售收入");
             BigDecimal commission = MoneyUtils.scale(pay.multiply(rate)).negate();

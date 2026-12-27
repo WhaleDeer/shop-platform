@@ -31,7 +31,7 @@ public class OrderController {
         this.reviewService = reviewService;
     }
 
-    public record PreviewReq(@NotNull List<OrderService.OrderItemReq> items) {
+    public record PreviewReq(@NotNull @Valid List<OrderService.OrderItemReq> items) {
     }
 
     public record ReviewReq(@NotNull @Min(1) @Max(5) Integer rating, String content, List<String> images, Boolean anonymous) {

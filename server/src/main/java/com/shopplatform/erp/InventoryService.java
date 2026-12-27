@@ -72,6 +72,20 @@ public class InventoryService {
         insertMovement(merchantId, warehouseId, skuId, "SALE_OUT", -quantity, stock, stock - quantity, refType, refId, operatorId, "订单发货出库");
     }
 
+    /**
+     * 释放订单锁定库存（未发货订单售后退款时调用），不改动在库数量 stock。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void releaseLocked(long warehouseId, long skuId, int quantity) {
+        int updated = db.update(
+                "UPDATE inventory SET locked_stock = locked_stock - ?, updated_at = now() "
+                        + "WHERE warehouse_id = ? AND sku_id = ? AND locked_stock >= ?",
+                quantity, warehouseId, skuId, quantity);
+        if (updated == 0) {
+            throw new BizException(ErrorCode.INTERNAL_ERROR, "锁定库存异常，无法释放");
+        }
+    }
+
     private Map<String, Object> insertMovement(long merchantId, long warehouseId, long skuId, String type, int signedQty,
                                                int beforeStock, int afterStock, String refType, String refId,
                                                Long operatorId, String remark) {

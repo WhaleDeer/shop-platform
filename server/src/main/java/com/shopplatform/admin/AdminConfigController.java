@@ -36,7 +36,7 @@ public class AdminConfigController {
     public record ConfigItem(@NotBlank String key, @NotNull String value) {
     }
 
-    public record UpdateConfigReq(@NotNull List<ConfigItem> items) {
+    public record UpdateConfigReq(@NotNull @Valid List<ConfigItem> items) {
     }
 
     @GetMapping

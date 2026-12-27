@@ -102,7 +102,19 @@ public class AuditAspect {
                 }
             }
             String s = node.toString();
-            return s.length() > 4000 ? s.substring(0, 4000) : s;
+            if (s.length() <= 4000) {
+                return s;
+            }
+            // 超长时落一个合法 JSON 摘要，避免裸截断导致 ::jsonb 失败整条丢失
+            ObjectNode fallback = MAPPER.createObjectNode();
+            fallback.put("status", status);
+            if (error != null) {
+                fallback.put("error", error.length() > 300 ? error.substring(0, 300) : error);
+            }
+            fallback.put("truncated", true);
+            String argsText = node.path("args").toString();
+            fallback.put("argsPreview", argsText.length() > 1500 ? argsText.substring(0, 1500) : argsText);
+            return fallback.toString();
         } catch (Exception e) {
             return "{\"status\":\"" + status + "\"}";
         }
@@ -117,7 +129,13 @@ public class AuditAspect {
             while (it.hasNext()) {
                 Map.Entry<String, JsonNode> e = it.next();
                 String key = e.getKey().toLowerCase();
-                if (key.contains("password") || key.contains("token") || key.contains("secret")) {
+                String normalized = key.replace("_", "");
+                boolean sensitive = normalized.contains("password") || normalized.contains("token") || normalized.contains("secret")
+                        || normalized.contains("accountno") || normalized.contains("bankcard")
+                        || normalized.equals("phone") || normalized.contains("contactphone")
+                        || normalized.equals("receiver") || normalized.equals("detail")
+                        || normalized.equals("accountname") || normalized.equals("businesslicenseurl");
+                if (sensitive) {
                     ((ObjectNode) node).put(e.getKey(), "***");
                 } else {
                     mask(e.getValue());

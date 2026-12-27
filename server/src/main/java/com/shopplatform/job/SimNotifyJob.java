@@ -50,7 +50,14 @@ public class SimNotifyJob {
 
     private void deliver(Map<String, Object> n) {
         long id = ((Number) n.get("id")).longValue();
-        String channel = String.valueOf(n.get("channel"));
+        Map<String, Object> refreshed;
+        try {
+            refreshed = simChannelService.refreshNotify(n);
+        } catch (Exception e) {
+            refreshed = n;
+            log.warn("刷新模拟回调签名失败 notifyId={} error={}", id, e.getMessage());
+        }
+        String channel = String.valueOf(refreshed.get("channel"));
         String url = simChannelService.getBaseUrl() + "/api/pay/callback/" + channel;
         boolean ok = false;
         String error = null;
@@ -58,10 +65,10 @@ public class SimNotifyJob {
             HttpRequest request = HttpRequest.newBuilder(URI.create(url))
                     .timeout(Duration.ofSeconds(5))
                     .header("Content-Type", "application/json")
-                    .header("X-Sim-Signature", String.valueOf(n.get("signature")))
-                    .header("X-Sim-Timestamp", String.valueOf(n.get("timestamp")))
-                    .header("X-Sim-Nonce", String.valueOf(n.get("nonce")))
-                    .POST(HttpRequest.BodyPublishers.ofString(String.valueOf(n.get("payload"))))
+                    .header("X-Sim-Signature", String.valueOf(refreshed.get("signature")))
+                    .header("X-Sim-Timestamp", String.valueOf(refreshed.get("timestamp")))
+                    .header("X-Sim-Nonce", String.valueOf(refreshed.get("nonce")))
+                    .POST(HttpRequest.BodyPublishers.ofString(String.valueOf(refreshed.get("payload"))))
                     .build();
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
             ok = response.statusCode() == 200 && "SUCCESS".equals(response.body().trim());

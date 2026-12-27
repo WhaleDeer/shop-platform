@@ -1,5 +1,6 @@
 package com.shopplatform.admin;
 
+import com.shopplatform.auth.AuthService;
 import com.shopplatform.common.ApiResponse;
 import com.shopplatform.common.Audit;
 import com.shopplatform.common.BizException;
@@ -27,9 +28,11 @@ import java.util.Map;
 public class AdminUserController {
 
     private final Db db;
+    private final AuthService authService;
 
-    public AdminUserController(Db db) {
+    public AdminUserController(Db db, AuthService authService) {
         this.db = db;
+        this.authService = authService;
     }
 
     public record StatusReq(@NotBlank String status) {
@@ -100,6 +103,9 @@ public class AdminUserController {
             throw new BizException(ErrorCode.FORBIDDEN, "不能修改超级管理员状态");
         }
         db.update("UPDATE account SET status = ?, updated_at = now() WHERE id = ?", req.status(), id);
+        if ("DISABLED".equals(req.status())) {
+            authService.revokeSessions(id);
+        }
         return ApiResponse.ok(db.row("SELECT id, login_name, phone, nickname, admin_level, status FROM account WHERE id = ?", id));
     }
 }

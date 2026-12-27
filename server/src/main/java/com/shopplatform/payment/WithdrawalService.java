@@ -99,7 +99,7 @@ public class WithdrawalService {
         db.update("UPDATE wallet SET frozen = ?, updated_at = now() WHERE id = ?", newFrozen, wallet.get("id"));
         db.update("UPDATE withdrawal SET status = 'PAID', reviewed_by = ?, reviewed_at = now(), paid_at = now(), updated_at = now() WHERE id = ?",
                 reviewerId, id);
-        return db.row("SELECT * FROM withdrawal WHERE id = ?", id);
+        return maskAccount(db.row("SELECT * FROM withdrawal WHERE id = ?", id));
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -126,6 +126,16 @@ public class WithdrawalService {
                 "WITHDRAWAL", String.valueOf(withdrawal.get("withdrawNo")), "提现被拒绝退回");
         db.update("UPDATE withdrawal SET status = 'REJECTED', reject_reason = ?, reviewed_by = ?, reviewed_at = now(), updated_at = now() WHERE id = ?",
                 reason.trim(), reviewerId, id);
-        return db.row("SELECT * FROM withdrawal WHERE id = ?", id);
+        return maskAccount(db.row("SELECT * FROM withdrawal WHERE id = ?", id));
+    }
+
+    private static Map<String, Object> maskAccount(Map<String, Object> row) {
+        Object accountNo = row.get("accountNo");
+        if (accountNo != null) {
+            String no = String.valueOf(accountNo);
+            String masked = no.length() > 4 ? "*".repeat(no.length() - 4) + no.substring(no.length() - 4) : no;
+            row.put("accountNo", masked);
+        }
+        return row;
     }
 }

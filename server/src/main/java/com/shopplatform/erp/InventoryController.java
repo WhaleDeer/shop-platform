@@ -148,7 +148,7 @@ public class InventoryController {
     @PostMapping("/inventory/adjust")
     @Audit(module = "inventory", action = "adjust")
     public ApiResponse<Map<String, Object>> adjust(@Valid @RequestBody AdjustReq req) {
-        Long merchantId = AuthContext.requireStaff("ERP", "WAREHOUSE");
+        Long merchantId = AuthContext.requireActiveStaff("ERP", "WAREHOUSE");
         if (!"OTHER_IN".equals(req.type()) && !"OTHER_OUT".equals(req.type())) {
             throw new BizException(ErrorCode.VALIDATION_ERROR, "调整类型仅支持 OTHER_IN / OTHER_OUT");
         }
@@ -169,7 +169,7 @@ public class InventoryController {
     @PutMapping("/skus/{id}/warn-stock")
     @Audit(module = "inventory", action = "warn-stock")
     public ApiResponse<Void> updateWarnStock(@PathVariable Long id, @Valid @RequestBody WarnStockReq req) {
-        Long merchantId = AuthContext.requireStaff("ERP", "WAREHOUSE");
+        Long merchantId = AuthContext.requireActiveStaff("ERP", "WAREHOUSE");
         int updated = db.update("UPDATE sku SET warn_stock = ?, updated_at = now() WHERE id = ? AND merchant_id = ?",
                 req.warnStock(), id, merchantId);
         if (updated == 0) {

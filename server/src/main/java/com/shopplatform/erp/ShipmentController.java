@@ -95,6 +95,12 @@ public class ShipmentController {
         }
         long orderId = ((Number) order.get("id")).longValue();
         long warehouseId = ((Number) order.get("warehouseId")).longValue();
+        List<Map<String, Object>> items = db.rows(
+                "SELECT sku_id, quantity FROM trade_order_item WHERE order_id = ? AND COALESCE(refunded_amount, 0) < pay_amount ORDER BY sku_id",
+                orderId);
+        if (items.isEmpty()) {
+            throw new BizException(ErrorCode.ORDER_STATUS_INVALID, "订单商品已全部退款，无法发货");
+        }
         int updated = db.update("UPDATE trade_order SET status = 'SHIPPED', ship_time = now(), version = version + 1, updated_at = now() "
                 + "WHERE id = ? AND status = 'PAID'", orderId);
         if (updated == 0) {
@@ -105,7 +111,6 @@ public class ShipmentController {
                         + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, now())",
                 orderId, order.get("orderNo"), merchantId, warehouseId, company.get("code"), company.get("name"),
                 req.trackingNo().trim(), operatorId);
-        List<Map<String, Object>> items = db.rows("SELECT sku_id, quantity FROM trade_order_item WHERE order_id = ? ORDER BY sku_id", orderId);
         for (Map<String, Object> item : items) {
             inventoryService.shipOut(warehouseId, merchantId, ((Number) item.get("skuId")).longValue(),
                     ((Number) item.get("quantity")).intValue(), "ORDER", String.valueOf(order.get("orderNo")), operatorId);

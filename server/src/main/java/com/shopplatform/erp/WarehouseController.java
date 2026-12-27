@@ -42,7 +42,7 @@ public class WarehouseController {
     @PostMapping
     @Audit(module = "warehouse", action = "create")
     public ApiResponse<Map<String, Object>> create(@Valid @RequestBody WarehouseReq req) {
-        Long merchantId = AuthContext.requireStaff("ERP", "WAREHOUSE");
+        Long merchantId = AuthContext.requireActiveStaff("ERP", "WAREHOUSE");
         if (req.code() == null || req.code().isBlank()) {
             throw new BizException(ErrorCode.VALIDATION_ERROR, "仓库编码不能为空");
         }
@@ -58,7 +58,7 @@ public class WarehouseController {
     @PutMapping("/{id}")
     @Audit(module = "warehouse", action = "update")
     public ApiResponse<Map<String, Object>> update(@PathVariable Long id, @Valid @RequestBody WarehouseReq req) {
-        Long merchantId = AuthContext.requireStaff("ERP", "WAREHOUSE");
+        Long merchantId = AuthContext.requireActiveStaff("ERP", "WAREHOUSE");
         Map<String, Object> existing = db.row("SELECT id FROM warehouse WHERE id = ? AND merchant_id = ?", id, merchantId);
         if (existing == null) {
             throw new BizException(ErrorCode.NOT_FOUND, "仓库不存在");
@@ -72,7 +72,7 @@ public class WarehouseController {
     @Audit(module = "warehouse", action = "set-default")
     @Transactional(rollbackFor = Exception.class)
     public ApiResponse<Map<String, Object>> setDefault(@PathVariable Long id) {
-        Long merchantId = AuthContext.requireStaff("ERP", "WAREHOUSE");
+        Long merchantId = AuthContext.requireActiveStaff("ERP", "WAREHOUSE");
         Map<String, Object> existing = db.row("SELECT id FROM warehouse WHERE id = ? AND merchant_id = ?", id, merchantId);
         if (existing == null) {
             throw new BizException(ErrorCode.NOT_FOUND, "仓库不存在");

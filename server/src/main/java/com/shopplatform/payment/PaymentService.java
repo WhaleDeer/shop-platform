@@ -51,8 +51,22 @@ public class PaymentService {
             throw new BizException(ErrorCode.ORDER_STATUS_INVALID, "订单状态不可支付");
         }
         long orderId = ((Number) order.get("id")).longValue();
+        // 先锁定该订单所有待支付单，再确认没有渠道已受理成功的交易，避免关闭后迟到成功回调造成重复支付
+        List<Map<String, Object>> pendingPayments = db.rows(
+                "SELECT id, payment_no FROM payment WHERE order_id = ? AND status = 'PENDING' FOR UPDATE", orderId);
+        for (Map<String, Object> pending : pendingPayments) {
+            long paidTrade = db.count(
+                    "SELECT count(*) FROM sim_channel_trade WHERE biz_type = 'PAYMENT' AND out_trade_no = ? AND status = 'SUCCESS'",
+                    pending.get("paymentNo"));
+            if (paidTrade > 0) {
+                throw new BizException(ErrorCode.CONFLICT, "订单存在已支付成功的渠道交易，请稍候查看支付结果，勿重复发起支付");
+            }
+        }
         db.update("UPDATE payment SET status = 'CLOSED', updated_at = now() WHERE order_id = ? AND status = 'PENDING'", orderId);
         BigDecimal amount = MoneyUtils.scale((BigDecimal) order.get("payAmount"));
+        if (amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BizException(ErrorCode.VALIDATION_ERROR, "订单金额异常，无法支付");
+        }
         String paymentNo = noGen.generate("PAY");
         long paymentId = db.insert("INSERT INTO payment (payment_no, order_id, user_id, amount, channel, status) VALUES (?, ?, ?, ?, ?, 'PENDING')",
                 paymentNo, orderId, userId, amount, channel);
@@ -101,10 +115,12 @@ public class PaymentService {
         String channel;
         BigDecimal amount;
         if ("PAYMENT".equals(bizType)) {
-            Map<String, Object> payment = db.row("SELECT * FROM payment WHERE payment_no = ?", bizNo);
-            if (payment == null || ((Number) payment.get("userId")).longValue() != userId) {
+            Map<String, Object> lookup = db.row("SELECT id, order_id, user_id FROM payment WHERE payment_no = ?", bizNo);
+            if (lookup == null || ((Number) lookup.get("userId")).longValue() != userId) {
                 throw new BizException(ErrorCode.NOT_FOUND, "支付单不存在");
             }
+            db.row("SELECT id FROM trade_order WHERE id = ? FOR UPDATE", ((Number) lookup.get("orderId")).longValue());
+            Map<String, Object> payment = db.row("SELECT * FROM payment WHERE payment_no = ? FOR UPDATE", bizNo);
             if ("BALANCE".equals(payment.get("channel"))) {
                 throw new BizException(ErrorCode.PAYMENT_CHANNEL_INVALID, "余额支付无需模拟渠道");
             }
@@ -120,10 +136,11 @@ public class PaymentService {
             channel = (String) payment.get("channel");
             amount = MoneyUtils.scale((BigDecimal) payment.get("amount"));
         } else {
-            Map<String, Object> recharge = db.row("SELECT * FROM recharge WHERE recharge_no = ?", bizNo);
-            if (recharge == null || ((Number) recharge.get("userId")).longValue() != userId) {
+            Map<String, Object> lookup = db.row("SELECT id, user_id FROM recharge WHERE recharge_no = ?", bizNo);
+            if (lookup == null || ((Number) lookup.get("userId")).longValue() != userId) {
                 throw new BizException(ErrorCode.NOT_FOUND, "充值单不存在");
             }
+            Map<String, Object> recharge = db.row("SELECT * FROM recharge WHERE recharge_no = ? FOR UPDATE", bizNo);
             Map<String, Object> existing = db.row(
                     "SELECT * FROM sim_channel_trade WHERE channel = ? AND biz_type = 'RECHARGE' AND out_trade_no = ?",
                     recharge.get("channel"), bizNo);
@@ -152,6 +169,12 @@ public class PaymentService {
             if (!"SUCCESS".equals(status)) {
                 return;
             }
+            Map<String, Object> lookup = db.row("SELECT order_id FROM payment WHERE payment_no = ?", outTradeNo);
+            if (lookup == null) {
+                return;
+            }
+            // 统一加锁顺序：先订单后支付单（与发起支付/取消/发货一致）
+            db.row("SELECT id FROM trade_order WHERE id = ? FOR UPDATE", ((Number) lookup.get("orderId")).longValue());
             Map<String, Object> payment = db.row("SELECT * FROM payment WHERE payment_no = ? FOR UPDATE", outTradeNo);
             if (payment == null) {
                 return;
@@ -240,9 +263,18 @@ public class PaymentService {
                                       Long orderItemId, Long afterSaleId, String reason) {
         BigDecimal amt = MoneyUtils.scale(amount);
         long paymentId = ((Number) payment.get("id")).longValue();
-        long orderId = ((Number) payment.get("orderId")).longValue();
-        long userId = ((Number) payment.get("userId")).longValue();
-        String paymentNo = (String) payment.get("paymentNo");
+        Map<String, Object> lockedPayment = db.row("SELECT * FROM payment WHERE id = ? FOR UPDATE", paymentId);
+        if (lockedPayment == null) {
+            throw new BizException(ErrorCode.NOT_FOUND, "支付单不存在");
+        }
+        long orderId = ((Number) lockedPayment.get("orderId")).longValue();
+        long userId = ((Number) lockedPayment.get("userId")).longValue();
+        String paymentNo = (String) lockedPayment.get("paymentNo");
+        BigDecimal paymentAmount = MoneyUtils.scale((BigDecimal) lockedPayment.get("amount"));
+        BigDecimal alreadyRefunded = MoneyUtils.nz((BigDecimal) lockedPayment.get("refundedAmount"));
+        if (amt.compareTo(BigDecimal.ZERO) <= 0 || alreadyRefunded.add(amt).compareTo(paymentAmount) > 0) {
+            throw new BizException(ErrorCode.INTERNAL_ERROR, "退款金额超过支付金额");
+        }
         Long merchantId = null;
         if ("AFTER_SALE".equals(type)) {
             Map<String, Object> order = db.row("SELECT merchant_id FROM trade_order WHERE id = ?", orderId);
@@ -259,11 +291,6 @@ public class PaymentService {
         walletService.addTransaction(((Number) wallet.get("id")).longValue(), "REFUND", amt, newBalance,
                 "REFUND", refundNo, "退款入账（原支付单 " + paymentNo + "）");
         db.update("UPDATE payment SET refunded_amount = refunded_amount + ?, updated_at = now() WHERE id = ?", amt, paymentId);
-        BigDecimal refunded = (BigDecimal) db.row("SELECT refunded_amount FROM payment WHERE id = ?", paymentId).get("refundedAmount");
-        BigDecimal paymentAmount = MoneyUtils.scale((BigDecimal) payment.get("amount"));
-        if (refunded.compareTo(paymentAmount) > 0) {
-            throw new BizException(ErrorCode.INTERNAL_ERROR, "退款金额超过支付金额");
-        }
         return db.row("SELECT * FROM refund WHERE id = ?", refundId);
     }
 }

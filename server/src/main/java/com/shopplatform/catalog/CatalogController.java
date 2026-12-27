@@ -25,7 +25,8 @@ public class CatalogController {
 
     private static final String VISIBLE_JOIN = " FROM spu s JOIN merchant m ON m.id = s.merchant_id "
             + "JOIN category c ON c.id = s.category_id "
-            + "WHERE s.status = 'ON_SALE' AND m.status = 'APPROVED' AND m.open_status = 'OPEN' ";
+            + "WHERE s.status = 'ON_SALE' AND m.status = 'APPROVED' AND m.open_status = 'OPEN' "
+            + "AND EXISTS (SELECT 1 FROM sku ek WHERE ek.spu_id = s.id AND ek.status = 'ENABLE') ";
 
     private final Db db;
     private final CategoryService categoryService;
@@ -118,7 +119,8 @@ public class CatalogController {
 
         List<Map<String, Object>> skus = db.rows(
                 "SELECT k.id, k.spu_id, k.sku_code, k.name, k.specs, k.price, k.status, k.image_url, k.warn_stock, "
-                        + "COALESCE((SELECT sum(i.stock - i.locked_stock) FROM inventory i WHERE i.sku_id = k.id), 0) AS available_stock "
+                        + "COALESCE((SELECT sum(i.stock - i.locked_stock) FROM inventory i JOIN warehouse w ON w.id = i.warehouse_id "
+                        + "WHERE i.sku_id = k.id AND w.merchant_id = k.merchant_id AND w.is_default = true), 0) AS available_stock "
                         + "FROM sku k WHERE k.spu_id = ? AND k.status = 'ENABLE' ORDER BY k.id", id);
         spu.put("skus", skus);
 

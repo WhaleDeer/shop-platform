@@ -43,7 +43,7 @@ public class MerchantController {
     @PutMapping("/profile")
     @Audit(module = "merchant", action = "update-profile")
     public ApiResponse<Map<String, Object>> updateProfile(@RequestBody ProfileReq req) {
-        Long merchantId = AuthContext.requireStaff("MERCHANT");
+        Long merchantId = AuthContext.requireActiveStaff("MERCHANT");
         if (req.shopName() != null && !req.shopName().isBlank()) {
             db.update("UPDATE merchant SET shop_name = ?, updated_at = now() WHERE id = ?", req.shopName().trim(), merchantId);
         }
@@ -56,7 +56,7 @@ public class MerchantController {
     @PutMapping("/open-status")
     @Audit(module = "merchant", action = "open-status")
     public ApiResponse<Map<String, Object>> openStatus(@Valid @RequestBody OpenStatusReq req) {
-        Long merchantId = AuthContext.requireStaff("MERCHANT");
+        Long merchantId = AuthContext.requireActiveStaff("MERCHANT");
         db.update("UPDATE merchant SET open_status = ?, updated_at = now() WHERE id = ?", req.open() ? "OPEN" : "CLOSED", merchantId);
         return profile();
     }

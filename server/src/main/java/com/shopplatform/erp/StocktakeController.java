@@ -44,7 +44,7 @@ public class StocktakeController {
     public record ActualItem(@NotNull Long id, @NotNull @Min(0) Integer actualStock) {
     }
 
-    public record UpdateReq(@NotNull List<ActualItem> items) {
+    public record UpdateReq(@NotNull @Valid List<ActualItem> items) {
     }
 
     @GetMapping
@@ -65,7 +65,7 @@ public class StocktakeController {
     @Audit(module = "stocktake", action = "create")
     @Transactional(rollbackFor = Exception.class)
     public ApiResponse<Map<String, Object>> create(@Valid @RequestBody CreateReq req) {
-        Long merchantId = AuthContext.requireStaff("ERP", "WAREHOUSE");
+        Long merchantId = AuthContext.requireActiveStaff("ERP", "WAREHOUSE");
         Map<String, Object> warehouse = db.row("SELECT id FROM warehouse WHERE id = ? AND merchant_id = ?", req.warehouseId(), merchantId);
         if (warehouse == null) {
             throw new BizException(ErrorCode.NOT_FOUND, "仓库不存在");
@@ -73,7 +73,11 @@ public class StocktakeController {
         if (req.skuIds() == null || req.skuIds().isEmpty()) {
             throw new BizException(ErrorCode.VALIDATION_ERROR, "请选择盘点 SKU");
         }
-        for (Long skuId : req.skuIds()) {
+        java.util.List<Long> skuIds = req.skuIds().stream().filter(java.util.Objects::nonNull).distinct().toList();
+        if (skuIds.isEmpty()) {
+            throw new BizException(ErrorCode.VALIDATION_ERROR, "请选择盘点 SKU");
+        }
+        for (Long skuId : skuIds) {
             if (db.count("SELECT count(*) FROM sku WHERE id = ? AND merchant_id = ?", skuId, merchantId) == 0) {
                 throw new BizException(ErrorCode.NOT_FOUND, "SKU 不存在: " + skuId);
             }
@@ -81,7 +85,7 @@ public class StocktakeController {
         String no = noGen.generate("STK");
         long id = db.insert("INSERT INTO stocktake (stocktake_no, merchant_id, warehouse_id, status, created_by, remark) VALUES (?, ?, ?, 'DRAFT', ?, ?)",
                 no, merchantId, req.warehouseId(), AuthContext.requireLogin().accountId(), req.remark());
-        for (Long skuId : req.skuIds()) {
+        for (Long skuId : skuIds) {
             Map<String, Object> inv = db.row("SELECT stock FROM inventory WHERE warehouse_id = ? AND sku_id = ?", req.warehouseId(), skuId);
             int book = inv == null ? 0 : ((Number) inv.get("stock")).intValue();
             db.insert("INSERT INTO stocktake_item (stocktake_id, sku_id, book_stock) VALUES (?, ?, ?)", id, skuId, book);
@@ -103,7 +107,7 @@ public class StocktakeController {
     @Audit(module = "stocktake", action = "update")
     @Transactional(rollbackFor = Exception.class)
     public ApiResponse<Void> update(@PathVariable Long id, @Valid @RequestBody UpdateReq req) {
-        Long merchantId = AuthContext.requireStaff("ERP", "WAREHOUSE");
+        Long merchantId = AuthContext.requireActiveStaff("ERP", "WAREHOUSE");
         Map<String, Object> stocktake = requireStocktake(merchantId, id);
         if (!"DRAFT".equals(stocktake.get("status"))) {
             throw new BizException(ErrorCode.CONFLICT, "仅草稿盘点单可以修改");
@@ -122,7 +126,8 @@ public class StocktakeController {
     @Audit(module = "stocktake", action = "complete")
     @Transactional(rollbackFor = Exception.class)
     public ApiResponse<Map<String, Object>> complete(@PathVariable Long id) {
-        Long merchantId = AuthContext.requireStaff("ERP", "WAREHOUSE");
+        Long merchantId = AuthContext.requireActiveStaff("ERP", "WAREHOUSE");
+        db.row("SELECT id FROM stocktake WHERE id = ? AND merchant_id = ? FOR UPDATE", id, merchantId);
         Map<String, Object> stocktake = requireStocktake(merchantId, id);
         if (!"DRAFT".equals(stocktake.get("status"))) {
             throw new BizException(ErrorCode.CONFLICT, "仅草稿盘点单可以完成");
@@ -140,25 +145,26 @@ public class StocktakeController {
             long skuId = ((Number) item.get("skuId")).longValue();
             int bookStock = ((Number) item.get("bookStock")).intValue();
             int actualStock = ((Number) item.get("actualStock")).intValue();
-            int diff = actualStock - bookStock;
-            db.update("UPDATE stocktake_item SET diff = ? WHERE id = ?", diff, itemId);
-            if (diff != 0) {
-                Map<String, Object> inv = db.row("SELECT * FROM inventory WHERE warehouse_id = ? AND sku_id = ? FOR UPDATE", warehouseId, skuId);
-                if (inv == null) {
-                    db.update("INSERT INTO inventory (warehouse_id, merchant_id, sku_id, stock, locked_stock) VALUES (?, ?, ?, 0, 0)",
-                            warehouseId, merchantId, skuId);
-                    inv = db.row("SELECT * FROM inventory WHERE warehouse_id = ? AND sku_id = ? FOR UPDATE", warehouseId, skuId);
-                }
-                int locked = ((Number) inv.get("lockedStock")).intValue();
-                if (actualStock < locked) {
-                    throw new BizException(ErrorCode.CONFLICT, "实盘数量不能小于锁定库存");
-                }
-                int before = ((Number) inv.get("stock")).intValue();
+            int bookDiff = actualStock - bookStock;
+            db.update("UPDATE stocktake_item SET diff = ? WHERE id = ?", bookDiff, itemId);
+            Map<String, Object> inv = db.row("SELECT * FROM inventory WHERE warehouse_id = ? AND sku_id = ? FOR UPDATE", warehouseId, skuId);
+            if (inv == null) {
+                db.update("INSERT INTO inventory (warehouse_id, merchant_id, sku_id, stock, locked_stock) VALUES (?, ?, ?, 0, 0)",
+                        warehouseId, merchantId, skuId);
+                inv = db.row("SELECT * FROM inventory WHERE warehouse_id = ? AND sku_id = ? FOR UPDATE", warehouseId, skuId);
+            }
+            int locked = ((Number) inv.get("lockedStock")).intValue();
+            if (actualStock < locked) {
+                throw new BizException(ErrorCode.CONFLICT, "实盘数量不能小于锁定库存");
+            }
+            int before = ((Number) inv.get("stock")).intValue();
+            int moveQty = actualStock - before;
+            if (moveQty != 0) {
                 db.update("UPDATE inventory SET stock = ?, updated_at = now() WHERE id = ?", actualStock, inv.get("id"));
-                String type = diff > 0 ? "STOCKTAKE_PROFIT" : "STOCKTAKE_LOSS";
+                String type = moveQty > 0 ? "STOCKTAKE_PROFIT" : "STOCKTAKE_LOSS";
                 db.insert("INSERT INTO stock_movement (movement_no, merchant_id, warehouse_id, sku_id, type, quantity, before_stock, after_stock, ref_type, ref_id, operator_id, remark) "
                                 + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'STOCKTAKE', ?, ?, ?)",
-                        noGen.generate("SM"), merchantId, warehouseId, skuId, type, diff, before, actualStock,
+                        noGen.generate("SM"), merchantId, warehouseId, skuId, type, moveQty, before, actualStock,
                         String.valueOf(stocktake.get("stocktakeNo")), operatorId, "盘点调整");
             }
         }
@@ -169,7 +175,7 @@ public class StocktakeController {
     @PostMapping("/{id}/cancel")
     @Audit(module = "stocktake", action = "cancel")
     public ApiResponse<Void> cancel(@PathVariable Long id) {
-        Long merchantId = AuthContext.requireStaff("ERP", "WAREHOUSE");
+        Long merchantId = AuthContext.requireActiveStaff("ERP", "WAREHOUSE");
         Map<String, Object> stocktake = requireStocktake(merchantId, id);
         if (!"DRAFT".equals(stocktake.get("status"))) {
             throw new BizException(ErrorCode.CONFLICT, "仅草稿盘点单可以取消");

@@ -28,7 +28,7 @@ public class FinanceReportController {
     public ApiResponse<List<Map<String, Object>>> sales(@RequestParam(required = false) LocalDate start,
                                                         @RequestParam(required = false) LocalDate end) {
         Long merchantId = AuthContext.requireFinance();
-        LocalDate e = end != null ? end : LocalDate.now();
+        LocalDate e = end != null ? end : LocalDate.now(java.time.ZoneId.of("Asia/Shanghai"));
         LocalDate s = start != null ? start : e.minusDays(6);
         List<Map<String, Object>> rows = db.rows(
                 "WITH days AS (SELECT generate_series(?::date, ?::date, '1 day')::date AS d) "
@@ -64,7 +64,7 @@ public class FinanceReportController {
                                                            @RequestParam(required = false) LocalDate end,
                                                            @RequestParam(defaultValue = "20") int limit) {
         Long merchantId = AuthContext.requireFinance();
-        LocalDate e = end != null ? end : LocalDate.now();
+        LocalDate e = end != null ? end : LocalDate.now(java.time.ZoneId.of("Asia/Shanghai"));
         LocalDate s = start != null ? start : e.minusDays(29);
         int lim = Math.min(100, Math.max(1, limit));
         return ApiResponse.ok(db.rows(

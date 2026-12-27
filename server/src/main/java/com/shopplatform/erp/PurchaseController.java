@@ -46,13 +46,13 @@ public class PurchaseController {
                           @NotNull @DecimalMin("0.01") BigDecimal unitCost) {
     }
 
-    public record PurchaseReq(@NotNull Long supplierId, @NotNull Long warehouseId, @NotNull List<ItemReq> items, String remark) {
+    public record PurchaseReq(@NotNull Long supplierId, @NotNull Long warehouseId, @NotNull @Valid List<ItemReq> items, String remark) {
     }
 
     public record ReceiveItem(@NotNull Long itemId, @NotNull @Min(1) Integer quantity) {
     }
 
-    public record ReceiveReq(@NotNull List<ReceiveItem> items) {
+    public record ReceiveReq(@NotNull @Valid List<ReceiveItem> items) {
     }
 
     @GetMapping
@@ -97,7 +97,7 @@ public class PurchaseController {
     @Audit(module = "purchase", action = "create")
     @Transactional(rollbackFor = Exception.class)
     public ApiResponse<Map<String, Object>> create(@Valid @RequestBody PurchaseReq req) {
-        Long merchantId = AuthContext.requireStaff("ERP", "PURCHASER");
+        Long merchantId = AuthContext.requireActiveStaff("ERP", "PURCHASER");
         validateRefs(merchantId, req);
         String poNo = noGen.generate("PO");
         BigDecimal total = calcTotal(req.items());
@@ -112,7 +112,7 @@ public class PurchaseController {
     @Audit(module = "purchase", action = "update")
     @Transactional(rollbackFor = Exception.class)
     public ApiResponse<Map<String, Object>> update(@PathVariable Long id, @Valid @RequestBody PurchaseReq req) {
-        Long merchantId = AuthContext.requireStaff("ERP", "PURCHASER");
+        Long merchantId = AuthContext.requireActiveStaff("ERP", "PURCHASER");
         Map<String, Object> po = requirePo(merchantId, id);
         if (!"DRAFT".equals(po.get("status"))) {
             throw new BizException(ErrorCode.CONFLICT, "仅草稿采购单可以修改");
@@ -128,7 +128,7 @@ public class PurchaseController {
     @PostMapping("/{id}/submit")
     @Audit(module = "purchase", action = "submit")
     public ApiResponse<Map<String, Object>> submit(@PathVariable Long id) {
-        Long merchantId = AuthContext.requireStaff("ERP", "PURCHASER", "WAREHOUSE", "FINANCE");
+        Long merchantId = AuthContext.requireActiveStaff("ERP", "PURCHASER", "WAREHOUSE", "FINANCE");
         requirePo(merchantId, id);
         int updated = db.update("UPDATE purchase_order SET status = 'SUBMITTED', updated_at = now() WHERE id = ? AND status = 'DRAFT'", id);
         if (updated == 0) {
@@ -140,7 +140,7 @@ public class PurchaseController {
     @PostMapping("/{id}/approve")
     @Audit(module = "purchase", action = "approve")
     public ApiResponse<Map<String, Object>> approve(@PathVariable Long id) {
-        Long merchantId = AuthContext.requireStaff("ERP", "FINANCE");
+        Long merchantId = AuthContext.requireActiveStaff("ERP", "FINANCE");
         requirePo(merchantId, id);
         int updated = db.update("UPDATE purchase_order SET status = 'APPROVED', approved_by = ?, approved_at = now(), updated_at = now() "
                 + "WHERE id = ? AND status = 'SUBMITTED'", AuthContext.requireLogin().accountId(), id);
@@ -153,7 +153,7 @@ public class PurchaseController {
     @PostMapping("/{id}/cancel")
     @Audit(module = "purchase", action = "cancel")
     public ApiResponse<Map<String, Object>> cancel(@PathVariable Long id) {
-        Long merchantId = AuthContext.requireStaff("ERP", "PURCHASER", "WAREHOUSE", "FINANCE");
+        Long merchantId = AuthContext.requireActiveStaff("ERP", "PURCHASER", "WAREHOUSE", "FINANCE");
         requirePo(merchantId, id);
         int updated = db.update("UPDATE purchase_order SET status = 'CANCELLED', updated_at = now() WHERE id = ? AND status IN ('DRAFT','SUBMITTED')", id);
         if (updated == 0) {
@@ -166,7 +166,8 @@ public class PurchaseController {
     @Audit(module = "purchase", action = "receive")
     @Transactional(rollbackFor = Exception.class)
     public ApiResponse<Map<String, Object>> receive(@PathVariable Long id, @Valid @RequestBody ReceiveReq req) {
-        Long merchantId = AuthContext.requireStaff("ERP", "WAREHOUSE");
+        Long merchantId = AuthContext.requireActiveStaff("ERP", "WAREHOUSE");
+        db.row("SELECT id FROM purchase_order WHERE id = ? AND merchant_id = ? FOR UPDATE", id, merchantId);
         Map<String, Object> po = requirePo(merchantId, id);
         if (!"APPROVED".equals(po.get("status")) && !"PARTIAL_RECEIVED".equals(po.get("status"))) {
             throw new BizException(ErrorCode.CONFLICT, "当前状态不可收货");
@@ -192,7 +193,8 @@ public class PurchaseController {
         }
         long unfinished = db.count("SELECT count(*) FROM purchase_order_item WHERE po_id = ? AND received_quantity < quantity", id);
         String newStatus = unfinished == 0 ? "RECEIVED" : "PARTIAL_RECEIVED";
-        db.update("UPDATE purchase_order SET status = ?, updated_at = now() WHERE id = ?", newStatus, id);
+        db.update("UPDATE purchase_order SET status = ?, updated_at = now() WHERE id = ? AND status IN ('APPROVED','PARTIAL_RECEIVED')",
+                newStatus, id);
         return ApiResponse.ok(detail(id).getData());
     }
 

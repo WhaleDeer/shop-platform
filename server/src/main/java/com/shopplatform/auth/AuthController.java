@@ -4,6 +4,7 @@ import com.shopplatform.common.ApiResponse;
 import com.shopplatform.common.Audit;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -28,7 +29,8 @@ public class AuthController {
     public record SmsCodeReq(@NotBlank String phone, @NotBlank String scene) {
     }
 
-    public record RegisterReq(@NotBlank String phone, @NotBlank String code, @NotBlank String password, String nickname) {
+    public record RegisterReq(@NotBlank String phone, @NotBlank String code, @NotBlank String password,
+                              @Size(max = 64) String nickname) {
     }
 
     public record LoginReq(@NotBlank String loginName, @NotBlank String password) {
@@ -37,7 +39,7 @@ public class AuthController {
     public record RefreshReq(@NotBlank String refreshToken) {
     }
 
-    public record UpdateMeReq(String nickname, String avatarUrl) {
+    public record UpdateMeReq(@Size(max = 64) String nickname, @Size(max = 255) String avatarUrl) {
     }
 
     public record ChangePasswordReq(@NotBlank String oldPassword, @NotBlank String newPassword) {
@@ -79,7 +81,7 @@ public class AuthController {
 
     @PutMapping("/me")
     @Audit(module = "auth", action = "update-profile")
-    public ApiResponse<Map<String, Object>> updateMe(@RequestBody UpdateMeReq req) {
+    public ApiResponse<Map<String, Object>> updateMe(@Valid @RequestBody UpdateMeReq req) {
         return ApiResponse.ok(authService.updateMe(req.nickname(), req.avatarUrl()));
     }
 

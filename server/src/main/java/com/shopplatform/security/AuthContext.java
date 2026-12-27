@@ -41,6 +41,18 @@ public final class AuthContext {
     }
 
     public static Long requireStaff(String dept, String... roles) {
+        return requireStaffInternal(false, dept, roles);
+    }
+
+    /**
+     * 仅审核通过（APPROVED）的商家可执行经营管理类操作；冻结商家的读写由 requireStaff 管控、
+     * 履约类接口（发货/售后/财务）继续可用。
+     */
+    public static Long requireActiveStaff(String dept, String... roles) {
+        return requireStaffInternal(true, dept, roles);
+    }
+
+    private static Long requireStaffInternal(boolean requireApproved, String dept, String... roles) {
         AuthPrincipal p = requireLogin();
         if (p.isAdmin()) {
             throw new BizException(ErrorCode.FORBIDDEN, "管理员账号无商家端权限");
@@ -57,11 +69,18 @@ public final class AuthContext {
                 throw new BizException(ErrorCode.FORBIDDEN, "角色权限不足");
             }
         }
+        String merchantStatus = p.merchantStatus();
+        if (merchantStatus == null || "PENDING".equals(merchantStatus) || "REJECTED".equals(merchantStatus)) {
+            throw new BizException(ErrorCode.MERCHANT_STATUS_INVALID, "商家尚未通过审核或已被拒绝");
+        }
+        if (requireApproved && !"APPROVED".equals(merchantStatus)) {
+            throw new BizException(ErrorCode.MERCHANT_STATUS_INVALID, "商家当前状态无法执行该操作（店铺已冻结）");
+        }
         return p.merchantId();
     }
 
     public static Long requireMerchantOwner() {
-        return requireStaff("MERCHANT", "OWNER");
+        return requireActiveStaff("MERCHANT", "OWNER");
     }
 
     public static Long requireFinance() {
@@ -76,6 +95,10 @@ public final class AuthContext {
                 || ("ERP".equals(p.dept()) && "FINANCE".equals(p.staffRole()));
         if (!ok) {
             throw new BizException(ErrorCode.FORBIDDEN, "需要财务权限");
+        }
+        String merchantStatus = p.merchantStatus();
+        if (merchantStatus == null || "PENDING".equals(merchantStatus) || "REJECTED".equals(merchantStatus)) {
+            throw new BizException(ErrorCode.MERCHANT_STATUS_INVALID, "商家尚未通过审核或已被拒绝");
         }
         return p.merchantId();
     }

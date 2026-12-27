@@ -71,11 +71,22 @@ public class SmsCodeService {
             throw new BizException(ErrorCode.VALIDATION_ERROR, "验证码不能为空");
         }
         String key = "auth:sms:" + scene + ":" + phone;
+        String tryKey = "auth:sms:try:" + scene + ":" + phone;
         String saved = redis.opsForValue().get(key);
         if (saved == null || !saved.equals(code)) {
+            Long attempts = redis.opsForValue().increment(tryKey);
+            if (attempts != null && attempts == 1) {
+                redis.expire(tryKey, Duration.ofMinutes(5));
+            }
+            if (attempts != null && attempts >= 5) {
+                redis.delete(key);
+                redis.delete(tryKey);
+                throw new BizException(ErrorCode.VALIDATION_ERROR, "验证码错误次数过多，请重新获取验证码");
+            }
             throw new BizException(ErrorCode.VALIDATION_ERROR, "验证码错误或已过期");
         }
-        // 验证码在 5 分钟有效期内可重复使用，不因单次提交而失效；重新发送会覆盖为新验证码或自然过期
+        // 验证通过：重置错误计数；验证码在 5 分钟有效期内保持可重复使用，不因单次提交而失效
+        redis.delete(tryKey);
     }
 
     /**

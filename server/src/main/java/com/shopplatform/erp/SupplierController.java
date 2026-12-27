@@ -41,7 +41,7 @@ public class SupplierController {
     @PostMapping
     @Audit(module = "supplier", action = "create")
     public ApiResponse<Map<String, Object>> create(@Valid @RequestBody SupplierReq req) {
-        Long merchantId = AuthContext.requireStaff("ERP", "PURCHASER");
+        Long merchantId = AuthContext.requireActiveStaff("ERP", "PURCHASER");
         long id = db.insert("INSERT INTO supplier (merchant_id, name, contact_name, phone, address, status) VALUES (?, ?, ?, ?, ?, 'ENABLE')",
                 merchantId, req.name().trim(), req.contactName(), req.phone(), req.address());
         return ApiResponse.ok(db.row("SELECT * FROM supplier WHERE id = ?", id));
@@ -50,7 +50,7 @@ public class SupplierController {
     @PutMapping("/{id}")
     @Audit(module = "supplier", action = "update")
     public ApiResponse<Map<String, Object>> update(@PathVariable Long id, @Valid @RequestBody SupplierReq req) {
-        Long merchantId = AuthContext.requireStaff("ERP", "PURCHASER");
+        Long merchantId = AuthContext.requireActiveStaff("ERP", "PURCHASER");
         Map<String, Object> existing = db.row("SELECT id FROM supplier WHERE id = ? AND merchant_id = ?", id, merchantId);
         if (existing == null) {
             throw new BizException(ErrorCode.NOT_FOUND, "供应商不存在");
