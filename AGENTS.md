@@ -35,14 +35,19 @@
 - 数据访问：`account/merchant/merchant_staff` 用 MyBatis-Plus（`@Mapper` + `@MapperScan(annotationClass=Mapper.class)`）；其余业务 SQL 统一用 `common.Db`（JdbcTemplate 封装：行键转 camelCase、JSONB→对象、timestamptz→OffsetDateTime、`insert` 返回 id）。原子更新/行锁 SQL 直接写在 Service。
 - 统一响应 `{"code":0,"errorCode":"OK","message":"ok","data":...}`；失败走 HTTP 状态码 + errorCode；金额 JSON 一律字符串两位小数（JacksonConfig 全局序列化 BigDecimal）
 - 时间 `timestamptz` / `OffsetDateTime`；业务时区 `Asia/Shanghai`
-- 权限：`AuthContext.requireLogin/requireAdmin(superOnly)/requireStaff(dept, roles...)/requireMerchantOwner/requireFinance`，不用 `@PreAuthorize`
+- 权限：`AuthContext.requireLogin/requireAdmin(superOnly)/requireStaff(dept, roles...)/requireActiveStaff(dept, roles...)/requireFinance`，不用 `@PreAuthorize`。`PENDING/REJECTED` 商家一律 409 `MERCHANT_STATUS_INVALID` 且 `profile.staff` 隐藏；`FROZEN` 仅允许履约/财务/查看类（requireStaff/requireFinance），经营管理写操作走 requireActiveStaff；商家审核通过自动建默认仓（MAIN）
 - 商家域查询强制 `merchant_id = principal.merchantId`；跨租户返回 404
 - 写接口统一 `@Audit(module, action)`（AOP 落 `audit_log`，密码/token 字段脱敏）
 - 库存变动唯一入口 `erp.InventoryService.applyMovement` / `shipOut`（保证 `stock_movement` 与 `inventory` 一致；对账 STOCK 校验依赖 `stock = Σ stock_movement.quantity`，任何初始库存都必须写 INIT 流水）
 - 钱包变更一律 `SELECT ... FOR UPDATE` 后写 `wallet_transaction`（余额 = Σ 流水）；提现冻结额 = Σ APPLYING 提现
-- 支付幂等：回调按 payment 状态机处理（PENDING/CLOSED → SUCCESS，SUCCESS/FAILED 忽略），订单 CAS 失败或晚到支付走 `CANCEL_COMPENSATE` 退款入用户钱包
+- 支付幂等：回调按 payment 状态机处理（PENDING/CLOSED → SUCCESS，SUCCESS/FAILED 忽略），订单 CAS 失败或晚到支付走 `CANCEL_COMPENSATE` 退款入用户钱包；回调 nonce 仅处理成功后写入；同一订单存在已 SUCCESS 渠道交易时禁止再发起支付/关闭旧支付单；发起/回调/取消统一先锁订单再锁支付单；SimNotifyJob 每次重试前重新生成 timestamp/nonce 并重签 payload
+- 订单状态：PENDING_PAY → PAID → SHIPPED → COMPLETED；PENDING_PAY → CANCELLED；售后退款把剩余可发项退完时 PAID/SHIPPED → REFUNDED（web 端 ORDER_STATUS 标签待补）；发货只发 `refunded_amount < pay_amount` 的订单项；PAID 仅退款释放 locked_stock（不走 stock_movement），退款全部完成关闭订单与 PENDING 支付；售后申请锁订单+订单项并有部分唯一索引
+- 账本口径：仅订单 COMPLETED 确认 SALE_INCOME + 负 COMMISSION；未完成订单售后退款不写账本，完成时跳过全退项；已完成订单售后退款写 REFUND_DEDUCT -pay 并冲回 COMMISSION（正数）使商品净额为 0；结算对未结算账本 `FOR UPDATE` 锁定后聚合并按 id 绑定 settlement_id
 - 定时任务（`job/`）：全部先 `JobLock.tryLock` Redis SET NX，执行后 `unlock`；SimNotifyJob 每 2s 投递模拟回调，重试 5·2^(n-1) 秒封顶 120s，10 次失败置 FAILED
-- 数据库结构以 `server/src/main/resources/db/migration/` 为准（V1 全量 + V2 after_sale）；改字段需新增迁移
+- 数据库结构以 `server/src/main/resources/db/migration/` 为准（V1 全量 + V2 after_sale + V3 REFUNDED 状态与售后活跃唯一索引）；改字段需新增迁移
+- 数据一致性：折扣分摊用“分”最大余数法（每项非负且≤商品小计）；满减 reduce 必须 < threshold，预览与下单共用 0.01 保底口径；盘点完成按当前库存算差异流水并去重 SKU；采购收货锁采购单；对账 STOCK 统计 PENDING_PAY 与未退款 PAID 的 locked_stock；数据源会话时区 `Asia/Shanghai`，默认日期用 `LocalDate.now(ZoneId.of("Asia/Shanghai"))`
+- 会话与验证码：refresh 仅存 Redis jti 并登记 `auth:account-refresh:<accountId>`，refresh 用 Lua 原子消费；改密/员工重置/禁用账号/登出吊销对应 refresh；`/api/auth/logout` 允许只凭 refresh token；短信验证码 5 分钟可复用但错 5 次即作废（失败计数 `auth:sms:try:*`）
+- 审计：`AuditAspect` 脱敏 password/token/secret/accountNo/phone/receiver/contactPhone/accountName/address detail/businessLicenseUrl；detail 超 4000 字符落合法 JSON 摘要（`truncated=true` + `argsPreview`）而非裸截断；提现审核响应 account_no 掩码
 - 生产安全：prod profile 无任何默认口令/密钥（`SPRING_DATASOURCE_PASSWORD`/`SPRING_DATA_REDIS_PASSWORD`/`SHOP_JWT_SECRET`/`SHOP_SIM_SECRET`/`SHOP_ADMIN_PASSWORD` 必填，缺失即启动失败）；`.env.example` 必填项留空时 compose 拒绝启动；`DEMO_SEED` 默认 false；`application-dev.yml`/`application-test.yml` 才有本地默认口令
 - 密码：所有账号口令仅存 BCrypt 哈希（`account.password_hash`，60 字符 `$2a$10$...`，Spring `BCryptPasswordEncoder` 默认强度 10），登录 `matches` 校验；登录失败 5 次/10 分钟用 Redis 计数锁定；JWT 仅存浏览器 localStorage（access 2h + refresh 7d，refresh 以 jti 存 Redis 支持登出吊销）；短信验证码仅 dev/test 走 `expose-dev-code` 回传与日志，生产不写验证码日志，但真实短信通道尚未接入（上线注册前需接服务商）
 - 用户端 UI：京东风电商视觉；页面与组件只引用 `apps/web-user/src/styles/tokens.css` 变量（裸 hex 仅允许在该文件），通用商品卡/步进器/图标用 `apps/web-user/src/components/`，改动同步 `docs/UI-SPEC.md`
