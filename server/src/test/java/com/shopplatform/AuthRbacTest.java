@@ -52,6 +52,43 @@ class AuthRbacTest extends BaseIntegrationTest {
     }
 
     @Test
+    void smsCodeReusableWithinTtl() {
+        String phone = "13900000002";
+        ResponseEntity<Map> sms = post("/api/auth/sms-code", Map.of("phone", phone, "scene", "REGISTER"), null);
+        assertEquals(200, sms.getStatusCode().value());
+        String devCode = (String) data(sms).get("devCode");
+        assertNotNull(devCode);
+
+        // 首次提交因密码不合规失败，验证码不应被消耗
+        Map<String, Object> weak = new HashMap<>();
+        weak.put("phone", phone);
+        weak.put("code", devCode);
+        weak.put("password", "12345678");
+        ResponseEntity<Map> weakResp = post("/api/auth/register", weak, null);
+        assertEquals(400, weakResp.getStatusCode().value());
+
+        // 有效期内同一验证码再次提交应成功
+        Map<String, Object> valid = new HashMap<>();
+        valid.put("phone", phone);
+        valid.put("code", devCode);
+        valid.put("password", "User@123456");
+        ResponseEntity<Map> register = post("/api/auth/register", valid, null);
+        assertEquals(200, register.getStatusCode().value());
+
+        // 验证码未被消费：再次使用同一验证码仍通过校验，由业务约束返回手机号已注册
+        ResponseEntity<Map> again = post("/api/auth/register", valid, null);
+        assertEquals(409, again.getStatusCode().value());
+        assertEquals("CONFLICT", errorCode(again));
+
+        // 错误验证码仍被拒绝
+        Map<String, Object> wrong = new HashMap<>();
+        wrong.put("phone", "13900000003");
+        wrong.put("code", "000000");
+        wrong.put("password", "User@123456");
+        assertEquals(400, post("/api/auth/register", wrong, null).getStatusCode().value());
+    }
+
+    @Test
     void loginLockAfterFiveFailures() {
         createAccount("lockuser", "User@123456", null);
         for (int i = 1; i <= 4; i++) {

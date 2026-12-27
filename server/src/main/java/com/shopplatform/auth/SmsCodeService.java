@@ -75,7 +75,7 @@ public class SmsCodeService {
         if (saved == null || !saved.equals(code)) {
             throw new BizException(ErrorCode.VALIDATION_ERROR, "验证码错误或已过期");
         }
-        redis.delete(key);
+        // 验证码在 5 分钟有效期内可重复使用，不因单次提交而失效；重新发送会覆盖为新验证码或自然过期
     }
 
     /**

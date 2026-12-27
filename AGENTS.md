@@ -29,6 +29,7 @@
 - 演示数据：26 个商品（4 个一级类目 / 13 个二级类目）、3 个秒杀；商品主图在 `server/src/main/resources/static/demo/*.svg`，URL 为 `/demo/<slug>.svg`（`SecurityConfig` 放行 `/demo/**`，vite/nginx 已代理 `/demo`）
 - 登录页为纯登录卡片（不展示角色/演示账号）；登录后侧边栏按平台运营端（靛蓝）/ 商家中心（墨绿）/ ERP 仓储端（海蓝）分组换色
 - 开发模式短信验证码：`dev` profile `expose-dev-code: true`，注册接口回传 `devCode` 并记录到 Redis 列表；管理后台「数据与系统 → 短信验证码(开发)」（`/admin/platform/dev-sms-codes`，仅 DEV 构建且 SUPER 可见）调用 `/api/admin/dev/sms-codes`；生产 `expose-dev-code: false` 时该接口 404
+- 短信验证码语义：发送后 5 分钟内有效，期间可重复校验使用（校验成功不删除 Redis，仅重新发送覆盖或到期失效）；同一手机号 60 秒发送冷却
 
 ## 约定
 - 数据访问：`account/merchant/merchant_staff` 用 MyBatis-Plus（`@Mapper` + `@MapperScan(annotationClass=Mapper.class)`）；其余业务 SQL 统一用 `common.Db`（JdbcTemplate 封装：行键转 camelCase、JSONB→对象、timestamptz→OffsetDateTime、`insert` 返回 id）。原子更新/行锁 SQL 直接写在 Service。
