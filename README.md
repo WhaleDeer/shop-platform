@@ -38,8 +38,8 @@ docker compose up -d postgres redis
 
 # 2. 后端（dev profile，默认 app.demo-seed=true 自动写入演示数据）
 cd server
-D:\code\maven\bin\mvn.cmd -DskipTests package
-D:\code\jdk21\bin\java.exe -jar target\shop-server.jar --spring.profiles.active=dev
+mvn -DskipTests package
+java -jar target/shop-server.jar --spring.profiles.active=dev
 
 # 3. 前端
 cd web
@@ -82,7 +82,7 @@ pnpm dev:admin   # http://localhost:5174/admin/
 ```bash
 # 后端测试（连 jdbc:postgresql://localhost:5433/shop_test + Redis localhost:6379）
 cd server
-D:\code\maven\bin\mvn.cmd test
+mvn test
 
 # 前端构建与类型检查
 cd web

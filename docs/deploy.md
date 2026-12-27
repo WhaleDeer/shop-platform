@@ -168,8 +168,8 @@ curl -s http://localhost/api/health
 
 | 组件 | 本地位置 | 本地端口 | 说明 |
 |---|---|---|---|
-| PostgreSQL 16 | `D:\code\pg16`（数据目录 `D:\code\pg16data`） | `127.0.0.1:5433` | 本机已有 PostgreSQL 18 服务占用 5432，故本地用 5433；`application-dev.yml` / `application-test.yml` 指向 5433 |
-| Redis | `D:\code\redis` | `127.0.0.1:6379` | 密码 `shop_dev_pw` |
+| PostgreSQL 16 | 便携版 PG16 安装目录 `<pg16-install>`（数据目录 `<pg16-data>`） | `127.0.0.1:5433` | 本机已有 PostgreSQL 18 服务占用 5432，故本地用 5433；`application-dev.yml` / `application-test.yml` 指向 5433 |
+| Redis | 便携版 Redis 安装目录 `<redis-install>` | `127.0.0.1:6379` | 密码 `shop_dev_pw` |
 | 后端 | `server/` | `8080` | `--spring.profiles.active=dev` |
 | web-user | `web/apps/web-user` | `5173` | Vite 代理 `/api`、`/uploads` → 8080 |
 | web-admin | `web/apps/web-admin` | `5174` | base `/admin/` |
@@ -178,11 +178,11 @@ curl -s http://localhost/api/health
 
 ```powershell
 # PostgreSQL（PowerShell / CMD）
-D:\code\pg16\bin\postgres.exe -D D:\code\pg16data -p 5433 -c listen_addresses=127.0.0.1
+<pg16-install>\bin\postgres.exe -D <pg16-data> -p 5433 -c listen_addresses=127.0.0.1
 # Redis
-D:\code\redis\redis-server.exe --requirepass shop_dev_pw --port 6379 --save "" --appendonly no
+<redis-install>\redis-server.exe --requirepass shop_dev_pw --port 6379 --save "" --appendonly no
 # 后端
-cd server; D:\code\jdk21\bin\java.exe -jar target\shop-server.jar --spring.profiles.active=dev
+cd server; java -jar target\shop-server.jar --spring.profiles.active=dev
 # 前端
 cd web; pnpm install; pnpm dev:user   # 或 pnpm dev:admin
 ```

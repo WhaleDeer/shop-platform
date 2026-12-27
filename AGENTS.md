@@ -10,14 +10,14 @@
 - `docs/deploy.md` — 上线步骤；`docs/UI-SPEC.md` — 用户端 UI 令牌/组件/页面规范；`docker-compose.yml` — 整栈编排
 
 ## 技术栈
-- Java 21（`JAVA_HOME=D:\code\jdk21`）、Maven 3.9.16（`D:\code\maven\bin\mvn.cmd`）
-- PostgreSQL 16 + Redis 7；本地开发无 Docker Desktop，用便携进程：PG16 `D:\code\pg16` 数据 `D:\code\pg16data` 跑 `127.0.0.1:5433`（5432 被本机 PG18 服务占用），Redis `D:\code\redis` 跑 `127.0.0.1:6379` 密码 `shop_dev_pw`。`docker-compose.yml` 仍按 5432/6379 + 服务名 postgres/redis 交付服务器
+- Java 21（`JAVA_HOME` 指向 JDK 21）、Maven 3.9+
+- PostgreSQL 16 + Redis 7；本地开发无 Docker Desktop，用便携进程：PG16 安装目录 `<pg16-install>`、数据目录 `<pg16-data>` 跑 `127.0.0.1:5433`（5432 被本机 PG18 服务占用），Redis 安装目录 `<redis-install>` 跑 `127.0.0.1:6379` 密码 `shop_dev_pw`。`docker-compose.yml` 仍按 5432/6379 + 服务名 postgres/redis 交付服务器
 - Vue 3 + TS + Vite + Pinia + Vue Router + Element Plus + axios
 
 ## 命令
-- 后端构建：`cd server && D:\code\maven\bin\mvn.cmd -DskipTests package`
-- 后端 dev：`D:\code\jdk21\bin\java.exe -jar target\shop-server.jar --spring.profiles.active=dev`（demo-seed=true，自动种子演示数据）
-- 后端测试：`cd server && D:\code\maven\bin\mvn.cmd test`（profile=test，连 `shop_test` @5433 + Redis；`BaseIntegrationTest` 每用例 TRUNCATE 业务表 + FLUSHDB；SimNotifyJob 在测试中回调地址为 `http://127.0.0.1:1`，回调通过直接签名调用 `/api/pay/callback/*` 验证）
+- 后端构建：`cd server && mvn -DskipTests package`
+- 后端 dev：`java -jar target/shop-server.jar --spring.profiles.active=dev`（demo-seed=true，自动种子演示数据）
+- 后端测试：`cd server && mvn test`（profile=test，连 `shop_test` @5433 + Redis；`BaseIntegrationTest` 每用例 TRUNCATE 业务表 + FLUSHDB；SimNotifyJob 在测试中回调地址为 `http://127.0.0.1:1`，回调通过直接签名调用 `/api/pay/callback/*` 验证）
 - 前端：`cd web && pnpm install`（若 lockfile 变更用 `--no-frozen-lockfile`）；`pnpm dev:user` / `pnpm dev:admin`；`pnpm -r build`；`pnpm typecheck`
 - 整栈：`docker compose up -d --build`（本机无 Docker 未执行，交付服务器验证）
 
