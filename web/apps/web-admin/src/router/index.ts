@@ -71,6 +71,7 @@ const routes: RouteRecordRaw[] = [
       { path: 'platform/finance/sim-trades', component: () => import('@/views/platform/SimTrades.vue'), meta: { roles: ['ADMIN'] } },
       { path: 'platform/audit-logs', component: () => import('@/views/platform/AuditLogs.vue'), meta: { roles: ['ADMIN'] } },
       { path: 'platform/configs', component: () => import('@/views/platform/Configs.vue'), meta: { roles: ['ADMIN'], super: true } },
+      { path: 'platform/dev-sms-codes', component: () => import('@/views/platform/DevSmsCodes.vue'), meta: { roles: ['ADMIN'], super: true } },
       { path: 'platform/reports', component: () => import('@/views/platform/Reports.vue'), meta: { roles: ['ADMIN'] } }
     ]
   },

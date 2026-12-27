@@ -4,7 +4,8 @@ export const http = createHttp({
   baseURL: '/api',
   tokenKey: 'shop_user_auth',
   onSessionExpired: () => {
-    if (!window.location.pathname.endsWith('/login')) {
+    const path = window.location.pathname
+    if (path !== '/login' && path !== '/register') {
       window.location.href = '/login'
     }
   }

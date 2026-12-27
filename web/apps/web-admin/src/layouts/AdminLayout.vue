@@ -94,6 +94,9 @@ const portal = computed<Portal>(() => {
     ]
     if (auth.isSuper) {
       systemItems.push({ path: '/platform/configs', label: '平台配置' })
+      if (import.meta.env.DEV) {
+        systemItems.push({ path: '/platform/dev-sms-codes', label: '短信验证码(开发)' })
+      }
     }
     return {
       badge: '平台运营端',
