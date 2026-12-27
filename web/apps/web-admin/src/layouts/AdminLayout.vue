@@ -89,7 +89,6 @@ const merchantFinanceGroup = (): MenuGroup => ({
     { path: '/finance/withdrawals', label: '提现管理' },
     { path: '/finance/wallet', label: '商家钱包' },
     { path: '/finance/ledgers', label: '商家账本' },
-    { path: '/finance/reconciliation', label: '对账记录' },
     { path: '/finance/reports', label: '财务报表' }
   ]
 })
@@ -223,36 +222,64 @@ const portal = computed<Portal>(() => {
     }
   }
   if (auth.role === 'ERP') {
+    const role = auth.staff?.staffRole ?? ''
     const groups: MenuGroup[] = [
-      {
-        title: '仓储作业',
-        items: [
-          { path: '/erp/dashboard', label: '仓储概览' },
-          { path: '/erp/inventory', label: '库存管理' },
-          { path: '/erp/movements', label: '库存流水' },
-          { path: '/erp/inbound', label: '入库记录' },
-          { path: '/erp/outbound', label: '出库记录' },
-          { path: '/erp/stocktake', label: '库存盘点' },
-          { path: '/erp/shipments', label: '发货管理' }
-        ]
-      },
-      {
-        title: '采购管理',
-        items: [
-          { path: '/erp/purchase', label: '采购管理' },
-          { path: '/erp/suppliers', label: '供应商' }
-        ]
-      },
-      {
-        title: '基础设置',
-        items: [{ path: '/erp/warehouses', label: '仓库管理' }]
-      }
+      { title: '概览', items: [{ path: '/erp/dashboard', label: '仓储概览' }] }
     ]
-    if (auth.canFinance) {
-      groups.push(merchantFinanceGroup())
+    let badge = 'ERP 端'
+    if (role === 'WAREHOUSE') {
+      badge = 'ERP 仓管端'
+      groups.push(
+        {
+          title: '仓储作业',
+          items: [
+            { path: '/erp/inventory', label: '库存管理' },
+            { path: '/erp/movements', label: '库存流水' },
+            { path: '/erp/inbound', label: '入库记录' },
+            { path: '/erp/outbound', label: '出库记录' },
+            { path: '/erp/stocktake', label: '库存盘点' },
+            { path: '/erp/shipments', label: '发货管理' }
+          ]
+        },
+        {
+          title: '采购收货',
+          items: [{ path: '/erp/purchase', label: '采购管理' }]
+        },
+        {
+          title: '基础设置',
+          items: [{ path: '/erp/warehouses', label: '仓库管理' }]
+        }
+      )
+    } else if (role === 'PURCHASER') {
+      badge = 'ERP 采购端'
+      groups.push(
+        {
+          title: '采购管理',
+          items: [
+            { path: '/erp/purchase', label: '采购管理' },
+            { path: '/erp/suppliers', label: '供应商' }
+          ]
+        },
+        {
+          title: '库存查看',
+          items: [
+            { path: '/erp/inventory', label: '库存管理' },
+            { path: '/erp/movements', label: '库存流水' }
+          ]
+        }
+      )
+    } else if (role === 'FINANCE') {
+      badge = 'ERP 财务端'
+      groups.push(
+        {
+          title: '采购审批',
+          items: [{ path: '/erp/purchase', label: '采购管理' }]
+        },
+        merchantFinanceGroup()
+      )
     }
     return {
-      badge: 'ERP 仓储端',
+      badge,
       asideBackground: 'linear-gradient(180deg, #0c4a6e 0%, #082f49 100%)',
       textColor: '#bae6fd',
       activeTextColor: '#ffffff',
