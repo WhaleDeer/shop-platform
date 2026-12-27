@@ -41,4 +41,6 @@
 - 支付幂等：回调按 payment 状态机处理（PENDING/CLOSED → SUCCESS，SUCCESS/FAILED 忽略），订单 CAS 失败或晚到支付走 `CANCEL_COMPENSATE` 退款入用户钱包
 - 定时任务（`job/`）：全部先 `JobLock.tryLock` Redis SET NX，执行后 `unlock`；SimNotifyJob 每 2s 投递模拟回调，重试 5·2^(n-1) 秒封顶 120s，10 次失败置 FAILED
 - 数据库结构以 `server/src/main/resources/db/migration/` 为准（V1 全量 + V2 after_sale）；改字段需新增迁移
+- 生产安全：prod profile 无任何默认口令/密钥（`SPRING_DATASOURCE_PASSWORD`/`SPRING_DATA_REDIS_PASSWORD`/`SHOP_JWT_SECRET`/`SHOP_SIM_SECRET`/`SHOP_ADMIN_PASSWORD` 必填，缺失即启动失败）；`.env.example` 必填项留空时 compose 拒绝启动；`DEMO_SEED` 默认 false；`application-dev.yml`/`application-test.yml` 才有本地默认口令
+- 密码：所有账号口令仅存 BCrypt 哈希（`account.password_hash`，60 字符 `$2a$10$...`，Spring `BCryptPasswordEncoder` 默认强度 10），登录 `matches` 校验；登录失败 5 次/10 分钟用 Redis 计数锁定；JWT 仅存浏览器 localStorage（access 2h + refresh 7d，refresh 以 jti 存 Redis 支持登出吊销）；短信验证码仅 dev/test 走 `expose-dev-code` 回传与日志，生产不写验证码日志，但真实短信通道尚未接入（上线注册前需接服务商）
 - 禁止：`account_type` 列、真实支付渠道、用户余额提现、Tailwind/图表库

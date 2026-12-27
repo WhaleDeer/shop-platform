@@ -41,7 +41,12 @@ public class SmsCodeService {
         }
         String code = String.format("%06d", ThreadLocalRandom.current().nextInt(1000000));
         redis.opsForValue().set("auth:sms:" + scene + ":" + phone, code, Duration.ofMinutes(5));
-        log.info("[SMS] scene={} phone={} code={}", scene, phone, code);
+        String maskedPhone = phone.substring(0, 3) + "****" + phone.substring(7);
+        if (exposeDevCode) {
+            log.info("[SMS-DEV] scene={} phone={} code={}", scene, maskedPhone, code);
+        } else {
+            log.warn("[SMS] scene={} phone={} 短信通道未接入，验证码未真实发送（请配置短信服务商后上线注册功能）", scene, maskedPhone);
+        }
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("sent", true);
         if (exposeDevCode) {

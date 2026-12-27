@@ -23,7 +23,7 @@ public class AdminBootstrap implements ApplicationRunner {
 
     public AdminBootstrap(AccountMapper accountMapper, PasswordEncoder passwordEncoder,
                           @Value("${app.admin.username:admin}") String adminUsername,
-                          @Value("${app.admin.password:Admin@123456}") String adminPassword) {
+                          @Value("${app.admin.password:}") String adminPassword) {
         this.accountMapper = accountMapper;
         this.passwordEncoder = passwordEncoder;
         this.adminUsername = adminUsername;
@@ -36,6 +36,9 @@ public class AdminBootstrap implements ApplicationRunner {
                 .eq(Account::getLoginName, adminUsername));
         if (exists != null && exists > 0) {
             return;
+        }
+        if (adminPassword == null || adminPassword.isBlank()) {
+            throw new IllegalStateException("未配置平台管理员初始密码 app.admin.password（生产环境通过 SHOP_ADMIN_PASSWORD 注入）");
         }
         Account admin = new Account();
         admin.setLoginName(adminUsername);

@@ -5,7 +5,7 @@ services:
     environment:
       POSTGRES_DB: shop
       POSTGRES_USER: shop
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-shop_dev_pw}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?请先复制 .env.example 为 .env 并填写 DB_PASSWORD}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
@@ -21,13 +21,13 @@ services:
   redis:
     image: redis:7-alpine
     container_name: shop-redis
-    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:-shop_dev_pw}"]
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?请先在 .env 填写 REDIS_PASSWORD}"]
     ports:
       - "127.0.0.1:6379:6379"
     volumes:
       - redisdata:/data
     healthcheck:
-      test: ["CMD-SHELL", "redis-cli -a ${REDIS_PASSWORD:-shop_dev_pw} ping | grep PONG"]
+      test: ["CMD-SHELL", "redis-cli -a ${REDIS_PASSWORD:?} ping | grep PONG"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -42,17 +42,18 @@ services:
       SPRING_PROFILES_ACTIVE: prod
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/shop
       SPRING_DATASOURCE_USERNAME: shop
-      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-shop_dev_pw}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?请在 .env 填写 DB_PASSWORD}
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
-      SPRING_DATA_REDIS_PASSWORD: ${REDIS_PASSWORD:-shop_dev_pw}
-      SHOP_JWT_SECRET: ${SHOP_JWT_SECRET:-dev-only-change-me-jwt-secret-at-least-32-bytes-0123456789}
-      SHOP_SIM_SECRET: ${SHOP_SIM_SECRET:-dev-only-change-me-sim-secret}
+      SPRING_DATA_REDIS_PASSWORD: ${REDIS_PASSWORD:?请在 .env 填写 REDIS_PASSWORD}
+      SHOP_JWT_SECRET: ${SHOP_JWT_SECRET:?请在 .env 填写 SHOP_JWT_SECRET}
+      SHOP_SIM_SECRET: ${SHOP_SIM_SECRET:?请在 .env 填写 SHOP_SIM_SECRET}
       SHOP_ADMIN_USERNAME: ${SHOP_ADMIN_USERNAME:-admin}
-      SHOP_ADMIN_PASSWORD: ${SHOP_ADMIN_PASSWORD:-Admin@123456}
-      APP_DEMO_SEED: ${DEMO_SEED:-true}
+      SHOP_ADMIN_PASSWORD: ${SHOP_ADMIN_PASSWORD:?请在 .env 填写 SHOP_ADMIN_PASSWORD}
+      APP_DEMO_SEED: ${DEMO_SEED:-false}
       APP_BASE_URL: http://server:8080
       APP_UPLOAD_DIR: /data/uploads
+      APP_CORS_ORIGINS: ${APP_CORS_ORIGINS:-http://localhost}
     volumes:
       - uploads:/data/uploads
     depends_on:

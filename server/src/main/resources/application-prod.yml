@@ -2,18 +2,27 @@ spring:
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://postgres:5432/shop}
     username: ${SPRING_DATASOURCE_USERNAME:shop}
-    password: ${SPRING_DATASOURCE_PASSWORD:shop_dev_pw}
+    password: ${SPRING_DATASOURCE_PASSWORD}
   data:
     redis:
       host: ${SPRING_DATA_REDIS_HOST:redis}
       port: ${SPRING_DATA_REDIS_PORT:6379}
-      password: ${SPRING_DATA_REDIS_PASSWORD:shop_dev_pw}
+      password: ${SPRING_DATA_REDIS_PASSWORD}
 
 app:
   demo-seed: ${APP_DEMO_SEED:false}
   expose-dev-code: false
   upload-dir: ${APP_UPLOAD_DIR:/data/uploads}
   base-url: ${APP_BASE_URL:http://server:8080}
+  admin:
+    username: ${SHOP_ADMIN_USERNAME:admin}
+    password: ${SHOP_ADMIN_PASSWORD}
+  jwt:
+    secret: ${SHOP_JWT_SECRET}
+  sim:
+    secret: ${SHOP_SIM_SECRET}
+  cors:
+    allowed-origins: ${APP_CORS_ORIGINS:http://localhost}
 
 springdoc:
   api-docs:

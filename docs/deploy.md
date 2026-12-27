@@ -17,18 +17,21 @@ cd shop-platform
 cp .env.example .env
 ```
 
-编辑 `.env`，**必须**替换以下值为强随机串（可用 `openssl rand -hex 32` 生成）：
+编辑 `.env`，**必须**填写以下值为强随机串（可用 `openssl rand -hex 32` 生成）；任一必填项留空时 `docker compose` 会直接拒绝启动：
 
 | 变量 | 说明 |
 |---|---|
-| `DB_PASSWORD` | PostgreSQL 密码 |
-| `REDIS_PASSWORD` | Redis 密码 |
-| `SHOP_JWT_SECRET` | JWT HS256 签名密钥，至少 32 字节 |
-| `SHOP_SIM_SECRET` | 模拟支付网关 HMAC 密钥 |
-| `SHOP_ADMIN_USERNAME` / `SHOP_ADMIN_PASSWORD` | 平台超级管理员初始账号（首次启动自动创建） |
-| `DEMO_SEED` | 生产环境务必 `false`；如需演示数据可临时 `true` |
+| `DB_PASSWORD` | PostgreSQL 密码（必填） |
+| `REDIS_PASSWORD` | Redis 密码（必填） |
+| `SHOP_JWT_SECRET` | JWT HS256 签名密钥，至少 32 字节（必填） |
+| `SHOP_SIM_SECRET` | 模拟支付网关 HMAC 密钥（必填） |
+| `SHOP_ADMIN_USERNAME` / `SHOP_ADMIN_PASSWORD` | 平台超级管理员初始账号（首次启动自动创建，仅存 BCrypt 哈希；密码为空时后端拒绝启动） |
+| `DEMO_SEED` | 默认 `false`：不写入任何演示账号/演示商品。仅演示环境可显式设为 `true` |
+| `APP_CORS_ORIGINS` | 同域 Nginx 反代保持 `http://localhost`；跨域部署时填前端来源 |
 
-`.env` 已在 `.gitignore` 中，不会进仓库。
+`.env` 已在 `.gitignore` 中，不会进仓库。生产 profile 不含任何默认口令/密钥，缺项即启动失败。
+
+> 上线前须知：短信验证码目前是开发模式实现（仅写日志/回传 devCode），生产环境不会真实发短信，用户自助注册需要先接入短信服务商（阿里云/腾讯云等）。商家可由管理员创建或由已有账号申请入驻。
 
 ## 3. 启动整栈
 
@@ -51,7 +54,7 @@ curl -s http://localhost/api/health
 |---|---|---|
 | `shop-postgres` | PostgreSQL 16，数据卷 `pgdata`，初始化脚本创建 `shop` 与 `shop_test` 库 | 仅本机 `127.0.0.1:5432` |
 | `shop-redis` | Redis 7，密码来自 `REDIS_PASSWORD`，数据卷 `redisdata` | 仅本机 `127.0.0.1:6379` |
-| `shop-server` | Spring Boot 后端（`prod` profile，Flyway 自动迁移建表），上传目录卷 `uploads` | 内网 8080 |
+| `shop-server` | Spring Boot 后端（`prod` profile，Flyway 自动迁移建表，Swagger 关闭，演示数据默认关闭），上传目录卷 `uploads` | 内网 8080 |
 | `shop-nginx` | Nginx 1.27：`/` 用户端、`/admin/` 管理后台、`/api/` 反代后端、`/uploads/` 直出上传卷 | 公网 80 |
 
 启动后访问：

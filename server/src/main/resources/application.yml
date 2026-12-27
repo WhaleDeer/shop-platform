@@ -41,7 +41,7 @@ app:
   demo-seed: ${APP_DEMO_SEED:false}
   admin:
     username: ${SHOP_ADMIN_USERNAME:admin}
-    password: ${SHOP_ADMIN_PASSWORD:Admin@123456}
+    password: ${SHOP_ADMIN_PASSWORD:}
   jwt:
     secret: ${SHOP_JWT_SECRET:dev-shop-jwt-secret-key-please-change-in-production-0123456789}
     access-hours: 2

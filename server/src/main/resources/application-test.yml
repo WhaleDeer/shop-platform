@@ -12,6 +12,8 @@ spring:
 app:
   demo-seed: false
   expose-dev-code: true
+  admin:
+    password: Admin@123456
   upload-dir: ./target/test-uploads
   base-url: http://127.0.0.1:1
 
