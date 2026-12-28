@@ -42,6 +42,7 @@ import ProductCardSkeleton from '@/components/ProductCardSkeleton.vue'
 interface FavoriteRow {
   id: number
   spuId: number
+  merchantId?: number
   name: string
   mainImage: string | null
   minPrice: string
@@ -61,6 +62,7 @@ const offSaleCount = computed(() => list.value.filter((f) => f.status && f.statu
 function toProduct(f: FavoriteRow) {
   return {
     id: f.spuId,
+    merchantId: f.merchantId,
     name: f.name,
     mainImage: f.mainImage,
     minPrice: f.minPrice,

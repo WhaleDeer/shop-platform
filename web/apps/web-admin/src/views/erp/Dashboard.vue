@@ -21,6 +21,14 @@
       <div class="value">{{ stats.warehouseCount ?? 0 }}</div>
     </div>
   </div>
+
+  <h3 class="section-heading">常用入口</h3>
+  <div class="quick-link-grid">
+    <router-link to="/erp/shipments" class="stat-card quick-link-card">发货管理</router-link>
+    <router-link to="/erp/purchase" class="stat-card quick-link-card">采购管理</router-link>
+    <router-link to="/erp/inventory" class="stat-card quick-link-card">库存管理</router-link>
+    <router-link to="/erp/stocktake" class="stat-card quick-link-card">库存盘点</router-link>
+  </div>
 </template>
 
 <script setup lang="ts">

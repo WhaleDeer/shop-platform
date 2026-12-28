@@ -36,7 +36,7 @@ public class FavoriteController {
         int p = Math.max(1, page);
         int ps = Math.min(100, Math.max(1, pageSize));
         List<Map<String, Object>> list = db.rows(
-                "SELECT f.id, f.spu_id, f.created_at, s.name, s.subtitle, s.main_image, s.min_price, s.max_price, s.status, s.sales_count, m.shop_name "
+                "SELECT f.id, f.spu_id, f.created_at, s.name, s.subtitle, s.main_image, s.min_price, s.max_price, s.status, s.sales_count, s.merchant_id, m.shop_name "
                         + "FROM user_favorite f JOIN spu s ON s.id = f.spu_id JOIN merchant m ON m.id = s.merchant_id "
                         + "WHERE f.user_id = ? ORDER BY f.id DESC LIMIT ? OFFSET ?", userId, ps, (long) (p - 1) * ps);
         return ApiResponse.ok(PageResult.of(list, total, p, ps));

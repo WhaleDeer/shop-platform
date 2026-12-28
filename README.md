@@ -109,12 +109,12 @@ pnpm e2e
 
 **E2E 说明**
 
-- 用例：`order.spec.ts`（登录 → 立即购买 → 新增地址 → 提交订单 → 余额支付）、`aftersale.spec.ts`（申请仅退款 → 商家同意 → 退款完成）、`settlement.spec.ts`（支付 → ERP 发货 → 确认收货 → 平台补跑昨日结算 → 确认 → 打款 → 商家侧可见）。
+- 用例：`order.spec.ts`（登录 → 立即购买 → 新增地址 → 提交订单 → 余额支付）、`aftersale.spec.ts`（申请仅退款 → 商家同意 → 退款完成）、`settlement.spec.ts`（支付 → ERP 发货 → 确认收货 → 平台补跑昨日结算 → 确认 → 打款 → 商家侧可见）、`storefront.spec.ts`（搜索联想、订单店铺/商品链接、收藏切换、秒杀规格提示/数量与加购）。
 - 默认连接：用户端 `localhost:5173`、后台 `localhost:5174/admin`、接口 `localhost:8080`（须用 `localhost`，后端 CORS 白名单默认只允许 `http://localhost:5173/5174`）、数据库 `postgresql://shop:shop_dev_pw@127.0.0.1:5433/shop_e2e`（可用 `E2E_USER_URL` / `E2E_ADMIN_URL` / `E2E_API_URL` / `E2E_DB_URL` 覆盖）。
 - 结算用例会将本次成交账本 `created_at` 回拨 1 天（仅测试夹具），使平台端可按昨天补跑；请使用全新 `shop_e2e` 库，避免与旧结算单冲突。
 - 浏览器安装（CI 用）：`cd web && pnpm --filter e2e exec playwright install --with-deps chromium`。
 
-**CI**：`.github/workflows/ci.yml` 在 push main / PR 时并行运行 `backend-test`（Postgres 16 + Redis 7 服务容器，`mvn -B test`）与 `e2e`（`pnpm install --frozen-lockfile`、`pnpm -r build`、打包后端、启动 dev 后端与两端 Vite、运行 3 条 Playwright 主链路）。
+**CI**：`.github/workflows/ci.yml` 在 push main / PR 时并行运行 `backend-test`（Postgres 16 + Redis 7 服务容器，`mvn -B test`）与 `e2e`（`pnpm install --frozen-lockfile`、`pnpm -r build`、打包后端、启动 dev 后端与两端 Vite、运行 Playwright 主链路）。
 
 测试类：`AuthRbacTest`、`OrderConcurrencyTest`、`OrderFlowTest`、`CouponTest`、`CouponSeckillTest`、`PaymentCallbackTest`、`AfterSaleFlowTest`、`SettlementWithdrawTest`、`ReconciliationTest`、`SecuritySimTest`（每用例前 TRUNCATE 业务表 + Redis FLUSHDB）。
 

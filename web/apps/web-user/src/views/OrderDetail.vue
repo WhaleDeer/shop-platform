@@ -22,10 +22,18 @@
       </div>
 
       <div class="card section">
-        <div class="section-title">{{ order.shopName }}</div>
+        <div class="section-title">
+          <router-link :to="`/shop/${order.merchantId}`" class="shop-title-link">{{ order.shopName }}</router-link>
+        </div>
         <div v-for="it in order.items ?? []" :key="it.id" class="od-item">
+          <div class="item-thumb">
+            <router-link :to="`/product/${it.spuId}`">
+              <img v-if="it.skuImage" :src="it.skuImage" :alt="it.spuName">
+              <span v-else>{{ it.spuName.slice(0, 2) }}</span>
+            </router-link>
+          </div>
           <div class="item-main">
-            <div class="item-name">{{ it.spuName }}（{{ it.skuName }}）</div>
+            <div class="item-name"><router-link :to="`/product/${it.spuId}`">{{ it.spuName }}</router-link>（{{ it.skuName }}）</div>
             <div class="muted item-meta">¥{{ it.unitPrice }} × {{ it.quantity }}</div>
             <div v-if="Number(it.refundedAmount) > 0" class="muted item-meta">已退款 ¥{{ it.refundedAmount }}</div>
           </div>
@@ -398,6 +406,36 @@ onMounted(load)
   padding-top: 0;
 }
 
+.item-thumb {
+  width: 52px;
+  height: 52px;
+  flex-shrink: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--surface-muted);
+  color: var(--text-3);
+  font-size: var(--font-xs);
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.item-thumb a {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.item-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 .item-main {
   flex: 1;
   min-width: 0;
@@ -406,6 +444,11 @@ onMounted(load)
 .item-name {
   font-size: var(--font-sm);
   line-height: 1.5;
+}
+
+.item-name a:hover,
+.shop-title-link:hover {
+  color: var(--brand);
 }
 
 .item-meta {

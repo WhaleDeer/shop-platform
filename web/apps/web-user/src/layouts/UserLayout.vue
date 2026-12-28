@@ -6,7 +6,8 @@
           <div>{{ siteName }} · 品质好物</div>
           <div class="util-links">
             <template v-if="auth.isLogin">
-              <span>你好，{{ auth.profile?.nickname || auth.profile?.loginName }}</span>
+              <router-link to="/profile" class="user-link">你好，{{ auth.profile?.nickname || auth.profile?.loginName }}</router-link>
+              <router-link to="/profile">个人中心</router-link>
               <button type="button" class="link-btn" @click="logout">退出</button>
             </template>
             <template v-else>
@@ -28,19 +29,20 @@
             <span class="logo-text">鹿商城<small>JINGLU MALL</small></span>
           </router-link>
           <div class="search-wrap">
-            <form class="search" @submit.prevent="doSearch">
-              <input v-model="keyword" placeholder="搜索商品，例如：耳机、手机、连衣裙" aria-label="搜索商品">
-              <button type="submit"><AppIcon name="search" />搜索</button>
-            </form>
-            <div class="hotwords">
-              <span>热门搜索：</span>
-              <router-link v-for="w in hotwords" :key="w" :to="{ path: '/search', query: { keyword: w } }">{{ w }}</router-link>
-            </div>
+            <SearchSuggest v-model="keyword" @search="doSearch" />
           </div>
-          <router-link to="/cart" class="cart-btn">
-            <AppIcon name="cart" />购物车
-            <span v-if="cartCount" class="badge">{{ cartCount > 99 ? '99+' : cartCount }}</span>
-          </router-link>
+          <div class="header-actions">
+            <router-link to="/orders" class="quick-link" title="我的订单">
+              <AppIcon name="list" /><span class="ql-text">我的订单</span>
+            </router-link>
+            <router-link to="/favorites" class="quick-link" title="我的收藏">
+              <AppIcon name="heart" /><span class="ql-text">我的收藏</span>
+            </router-link>
+            <router-link to="/cart" class="cart-btn">
+              <AppIcon name="cart" /><span class="ql-text">购物车</span>
+              <span v-if="cartCount" class="badge">{{ cartCount > 99 ? '99+' : cartCount }}</span>
+            </router-link>
+          </div>
         </div>
       </div>
       <div class="d-nav">
@@ -51,7 +53,6 @@
             <router-link :to="{ path: '/', query: { focus: 'seckill' } }" active-class="" exact-active-class="">限时秒杀</router-link>
             <router-link to="/coupon-center" active-class="nav-active">领券中心</router-link>
             <router-link to="/search" active-class="nav-active">全部商品</router-link>
-            <router-link to="/orders" active-class="nav-active">我的订单</router-link>
           </nav>
           <span class="nav-right">正品保障 · 极速退款</span>
         </div>
@@ -95,6 +96,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useCartStore } from '@/stores/cart'
 import AppIcon from '@/components/AppIcon.vue'
+import SearchSuggest from '@/components/SearchSuggest.vue'
 import { siteName } from '@/utils/brand'
 
 const route = useRoute()
@@ -103,14 +105,12 @@ const auth = useAuthStore()
 const cart = useCartStore()
 const keyword = ref('')
 const cartCount = computed(() => cart.count)
-const hotwords = ['降噪耳机', '华为', '连衣裙', '空气炸锅', '咖啡']
 
 const showTabs = computed(() => !route.path.startsWith('/product/') && !route.path.startsWith('/checkout'))
 const isMyPath = computed(() => ['/profile', '/orders', '/wallet', '/coupons', '/favorites', '/after-sales', '/merchant-apply']
   .some((p) => route.path === p || route.path.startsWith(`${p}/`)))
 
-function doSearch() {
-  const kw = keyword.value.trim()
+function doSearch(kw: string) {
   router.push({ path: '/search', query: kw ? { keyword: kw } : {} })
 }
 
@@ -198,7 +198,8 @@ watch(() => auth.isLogin, (login) => {
   color: var(--brand);
 }
 
-.util-links .login {
+.util-links .login,
+.util-links .user-link {
   color: var(--brand);
 }
 
@@ -222,7 +223,7 @@ watch(() => auth.isLogin, (login) => {
 .header-main .wrap {
   display: flex;
   align-items: center;
-  gap: 26px;
+  gap: 20px;
   padding-top: 14px;
   padding-bottom: 12px;
 }
@@ -267,62 +268,42 @@ watch(() => auth.isLogin, (login) => {
 .search-wrap {
   flex: 1;
   max-width: 600px;
-}
-
-.search {
-  display: flex;
-  height: 38px;
-  border: 2px solid var(--brand);
-  border-radius: 3px;
-  overflow: hidden;
-  background: var(--surface);
-}
-
-.search input {
-  flex: 1;
   min-width: 0;
-  border: 0;
-  outline: 0;
-  padding: 0 12px;
-  font-size: var(--font-md);
-  color: var(--color-text);
 }
 
-.search button {
-  width: 82px;
-  border: 0;
-  background: var(--brand);
-  color: var(--surface);
-  font-size: 15px;
-  font-weight: 600;
+.header-actions {
+  margin-left: auto;
   display: flex;
   align-items: center;
-  justify-content: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.quick-link {
+  display: inline-flex;
+  align-items: center;
   gap: 5px;
-  cursor: pointer;
-}
-
-.search button:hover {
-  background: var(--brand-dark);
-}
-
-.hotwords {
-  display: flex;
-  gap: 11px;
-  margin-top: 6px;
-  font-size: var(--font-xs);
-  color: var(--color-muted);
+  height: 38px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  color: var(--text-2);
+  font-size: var(--font-sm);
   white-space: nowrap;
-  overflow: hidden;
 }
 
-.hotwords a:hover {
+.quick-link:hover {
+  border-color: var(--color-border);
+  color: var(--brand);
+}
+
+.quick-link .app-icon {
+  font-size: 17px;
   color: var(--brand);
 }
 
 .cart-btn {
   position: relative;
-  margin-left: auto;
   display: flex;
   align-items: center;
   gap: 7px;
@@ -334,6 +315,10 @@ watch(() => auth.isLogin, (login) => {
   color: var(--brand);
   font-size: var(--font-sm);
   white-space: nowrap;
+}
+
+.cart-btn:hover {
+  border-color: var(--brand);
 }
 
 .cart-btn .badge {
@@ -475,7 +460,8 @@ watch(() => auth.isLogin, (login) => {
   right: 0;
   bottom: 0;
   z-index: 60;
-  height: var(--tabbar-height);
+  height: calc(var(--tabbar-height) + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
   align-items: center;
   background: var(--surface);
   border-top: 1px solid var(--color-border);
@@ -506,6 +492,20 @@ watch(() => auth.isLogin, (login) => {
   position: absolute;
   top: 1px;
   left: calc(50% + 8px);
+}
+
+@media (max-width: 1023px) {
+  .ql-text {
+    display: none;
+  }
+
+  .quick-link {
+    padding: 0 6px;
+  }
+
+  .cart-btn {
+    padding: 0 10px;
+  }
 }
 
 @media (max-width: 767px) {

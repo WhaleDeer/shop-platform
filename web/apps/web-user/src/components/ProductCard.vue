@@ -10,7 +10,9 @@ interface ProductCardItem {
   minPrice?: string | number | null
   maxPrice?: string | number | null
   shopName?: string | null
+  merchantId?: number | null
   salesCount?: number | null
+  availableStock?: number | null
 }
 
 const props = defineProps<{
@@ -26,6 +28,8 @@ const broken = ref(false)
 watch(() => props.product.id, () => { broken.value = false })
 
 const isSeckill = computed(() => props.seckillPrice !== null && props.seckillPrice !== undefined)
+const soldOut = computed(() => props.product.availableStock !== null
+  && props.product.availableStock !== undefined && props.product.availableStock <= 0)
 const salePrice = computed(() => (isSeckill.value ? props.seckillPrice : props.product.minPrice))
 const origPrice = computed(() => (isSeckill.value ? props.product.minPrice : null))
 
@@ -43,37 +47,49 @@ const soldText = computed(() => {
 </script>
 
 <template>
-  <router-link :to="`/product/${product.id}`" class="p-card">
-    <div class="p-thumb">
-      <img
-        v-if="product.mainImage && !broken"
-        :src="product.mainImage"
-        :alt="product.name"
-        loading="lazy"
-        @error="broken = true"
-      >
-      <span v-else class="p-fallback">{{ product.name.slice(0, 2) }}</span>
-      <span v-if="isSeckill" class="p-badge">秒杀</span>
-    </div>
+  <article class="p-card" :class="{ 'sold-out': soldOut }">
+    <router-link class="p-main" :to="`/product/${product.id}`">
+      <div class="p-thumb">
+        <img
+          v-if="product.mainImage && !broken"
+          :src="product.mainImage"
+          :alt="product.name"
+          loading="lazy"
+          @error="broken = true"
+        >
+        <span v-else class="p-fallback">{{ product.name.slice(0, 2) }}</span>
+        <span v-if="isSeckill" class="p-badge">秒杀</span>
+        <span v-if="soldOut" class="p-soldout">已售罄</span>
+      </div>
+      <div class="p-info">
+        <div class="p-tags">
+          <span v-if="isSeckill" class="tag tag-red">秒杀</span>
+          <span v-if="couponEligible" class="tag tag-orange">券</span>
+        </div>
+        <div class="p-title">{{ product.name }}</div>
+        <div class="p-price">
+          <span class="cur">¥</span><strong>{{ moneyNum(salePrice) }}</strong>
+          <span v-if="origPrice" class="orig">{{ formatMoney(origPrice) }}</span>
+        </div>
+      </div>
+    </router-link>
     <div class="p-body">
-      <div class="p-tags">
-        <span v-if="isSeckill" class="tag tag-red">秒杀</span>
-        <span v-if="couponEligible" class="tag tag-orange">券</span>
-      </div>
-      <div class="p-title">{{ product.name }}</div>
-      <div class="p-price">
-        <span class="cur">¥</span><strong>{{ moneyNum(salePrice) }}</strong>
-        <span v-if="origPrice" class="orig">{{ formatMoney(origPrice) }}</span>
-      </div>
       <div class="p-meta">
         <span>{{ soldText ? `已售 ${soldText}` : '' }}</span>
-        <span class="shop">{{ product.shopName }}</span>
+        <router-link
+          v-if="product.merchantId"
+          class="shop-link"
+          :to="`/shop/${product.merchantId}`"
+        >
+          {{ product.shopName }}
+        </router-link>
+        <span v-else class="shop">{{ product.shopName }}</span>
       </div>
       <div v-if="actionText" class="p-action">
-        <button type="button" @click.prevent.stop="emit('action')">{{ actionText }}</button>
+        <button type="button" @click="emit('action')">{{ actionText }}</button>
       </div>
     </div>
-  </router-link>
+  </article>
 </template>
 
 <style scoped>
@@ -93,6 +109,12 @@ const soldText = computed(() => {
   transform: translateY(-2px);
 }
 
+.p-main {
+  display: flex;
+  flex-direction: column;
+  color: inherit;
+}
+
 .p-thumb {
   position: relative;
   aspect-ratio: 1 / 1;
@@ -109,6 +131,16 @@ const soldText = computed(() => {
 
 .p-card:hover .p-thumb img {
   transform: scale(1.03);
+}
+
+.p-card.sold-out .p-thumb img,
+.p-card.sold-out .p-fallback {
+  opacity: 0.55;
+}
+
+.p-card.sold-out .p-title,
+.p-card.sold-out .p-price {
+  opacity: 0.65;
 }
 
 .p-fallback {
@@ -134,13 +166,34 @@ const soldText = computed(() => {
   font-weight: 600;
 }
 
-.p-body {
+.p-soldout {
+  position: absolute;
+  right: 0;
+  top: 0;
+  padding: 3px 8px;
+  border-radius: 0 0 0 6px;
+  background: var(--text-2);
+  color: var(--color-surface);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.p-info {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 5px;
-  padding: 8px 10px 10px;
+  padding: 8px 10px 0;
+}
+
+.p-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 10px 10px;
 }
 
 .p-tags {
@@ -199,9 +252,14 @@ const soldText = computed(() => {
   overflow: hidden;
 }
 
-.p-meta .shop {
+.p-meta .shop,
+.p-meta .shop-link {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.p-meta .shop-link:hover {
+  color: var(--brand);
 }
 
 .p-action {
@@ -229,9 +287,14 @@ const soldText = computed(() => {
     box-shadow: none;
   }
 
-  .p-body {
+  .p-info {
     gap: 4px;
-    padding: 6px 7px 8px;
+    padding: 6px 7px 0;
+  }
+
+  .p-body {
+    gap: 3px;
+    padding: 3px 7px 8px;
   }
 
   .p-title {

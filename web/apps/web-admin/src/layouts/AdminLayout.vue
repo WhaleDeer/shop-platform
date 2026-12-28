@@ -92,7 +92,7 @@ const STAFF_ROLE_LABEL: Record<string, string> = {
 }
 
 const merchantFinanceGroup = (): MenuGroup => ({
-  title: '商家财务',
+  title: '财务中心',
   items: [
     { path: '/finance/settlements', label: '结算单' },
     { path: '/finance/withdrawals', label: '提现管理' },
@@ -102,10 +102,50 @@ const merchantFinanceGroup = (): MenuGroup => ({
   ]
 })
 
+function buildMerchantGroups(frozen: boolean): MenuGroup[] {
+  const groups: MenuGroup[] = [
+    {
+      title: '概览',
+      items: [{ path: '/merchant/dashboard', label: '商家概览' }]
+    }
+  ]
+  if (!frozen) {
+    const shopItems: MenuItem[] = [
+      { path: '/merchant/products', label: '商品管理' },
+      { path: '/merchant/shop', label: '店铺设置' }
+    ]
+    if (auth.staff?.staffRole === 'OWNER') {
+      shopItems.push({ path: '/merchant/staff', label: '员工管理' })
+    }
+    groups.push(
+      { title: '商品与店铺', items: shopItems },
+      {
+        title: '营销活动',
+        items: [
+          { path: '/merchant/coupons', label: '优惠券' },
+          { path: '/merchant/promotions', label: '满减活动' },
+          { path: '/merchant/seckills', label: '秒杀活动' }
+        ]
+      }
+    )
+  }
+  groups.push({
+    title: '订单与服务',
+    items: [
+      { path: '/merchant/orders', label: '订单管理' },
+      { path: '/merchant/after-sales', label: '售后管理' },
+      { path: '/merchant/reviews', label: '评价管理' }
+    ]
+  })
+  if (auth.canFinance) {
+    groups.push(merchantFinanceGroup())
+  }
+  return groups
+}
+
 const portal = computed<Portal>(() => {
   if (auth.role === 'ADMIN') {
     const systemItems: MenuItem[] = [
-      { path: '/platform/reports', label: '平台报表' },
       { path: '/platform/audit-logs', label: '操作日志' }
     ]
     if (auth.isSuper) {
@@ -123,103 +163,48 @@ const portal = computed<Portal>(() => {
       accentStrong: '#4338ca',
       groups: [
         {
-          title: '总览',
+          title: '概览',
           items: [{ path: '/platform/dashboard', label: '平台概览' }]
         },
         {
-          title: '商户与商品',
+          title: '商家与用户',
           items: [
             { path: '/platform/merchants', label: '商家管理' },
-            { path: '/platform/categories', label: '类目管理' },
-            { path: '/platform/seckills', label: '秒杀审核' },
             { path: '/platform/users', label: '用户管理' }
           ]
         },
         {
-          title: '营销与交易',
+          title: '商品与营销',
           items: [
+            { path: '/platform/categories', label: '类目管理' },
             { path: '/platform/coupons', label: '平台券' },
+            { path: '/platform/seckills', label: '秒杀审核' }
+          ]
+        },
+        {
+          title: '交易管理',
+          items: [
             { path: '/platform/orders', label: '平台订单' }
           ]
         },
         {
-          title: '财务与风控',
+          title: '财务中心',
           items: [
             { path: '/platform/finance/settlements', label: '结算管理' },
             { path: '/platform/finance/withdrawals', label: '提现审核' },
             { path: '/platform/finance/reconciliation', label: '对账管理' },
+            { path: '/platform/reports', label: '平台报表' },
             { path: '/platform/finance/sim-trades', label: '模拟交易' }
           ]
         },
         {
-          title: '数据与系统',
+          title: '系统管理',
           items: systemItems
         }
       ]
     }
   }
   if (auth.role === 'MERCHANT') {
-    if (auth.merchantFrozen) {
-      const frozenGroups: MenuGroup[] = [
-        {
-          title: '经营',
-          items: [{ path: '/merchant/dashboard', label: '商家概览' }]
-        },
-        {
-          title: '订单与服务',
-          items: [
-            { path: '/merchant/orders', label: '订单管理' },
-            { path: '/merchant/after-sales', label: '售后管理' },
-            { path: '/merchant/reviews', label: '评价管理' }
-          ]
-        }
-      ]
-      if (auth.canFinance) {
-        frozenGroups.push(merchantFinanceGroup())
-      }
-      return {
-        badge: '商家中心',
-        asideBackground: 'linear-gradient(180deg, #065f46 0%, #022c22 100%)',
-        textColor: '#a7f3d0',
-        activeTextColor: '#ffffff',
-        accentSoft: '#ecfdf5',
-        accentStrong: '#047857',
-        groups: frozenGroups
-      }
-    }
-    const shopItems: MenuItem[] = [
-      { path: '/merchant/shop', label: '店铺设置' },
-      { path: '/merchant/products', label: '商品管理' }
-    ]
-    if (auth.staff?.staffRole === 'OWNER') {
-      shopItems.push({ path: '/merchant/staff', label: '员工管理' })
-    }
-    const groups: MenuGroup[] = [
-      {
-        title: '经营',
-        items: [{ path: '/merchant/dashboard', label: '商家概览' }]
-      },
-      { title: '店铺与商品', items: shopItems },
-      {
-        title: '营销活动',
-        items: [
-          { path: '/merchant/coupons', label: '优惠券' },
-          { path: '/merchant/promotions', label: '满减活动' },
-          { path: '/merchant/seckills', label: '秒杀活动' }
-        ]
-      },
-      {
-        title: '订单与服务',
-        items: [
-          { path: '/merchant/orders', label: '订单管理' },
-          { path: '/merchant/after-sales', label: '售后管理' },
-          { path: '/merchant/reviews', label: '评价管理' }
-        ]
-      }
-    ]
-    if (auth.canFinance) {
-      groups.push(merchantFinanceGroup())
-    }
     return {
       badge: '商家中心',
       asideBackground: 'linear-gradient(180deg, #065f46 0%, #022c22 100%)',
@@ -227,7 +212,7 @@ const portal = computed<Portal>(() => {
       activeTextColor: '#ffffff',
       accentSoft: '#ecfdf5',
       accentStrong: '#047857',
-      groups
+      groups: buildMerchantGroups(auth.merchantFrozen)
     }
   }
   if (auth.role === 'ERP') {
@@ -247,33 +232,30 @@ const portal = computed<Portal>(() => {
             { path: '/erp/inbound', label: '入库记录' },
             { path: '/erp/outbound', label: '出库记录' },
             { path: '/erp/stocktake', label: '库存盘点' },
-            { path: '/erp/shipments', label: '发货管理' }
+            { path: '/erp/shipments', label: '发货管理' },
+            { path: '/erp/warehouses', label: '仓库管理' }
           ]
         },
         {
-          title: '采购收货',
+          title: '采购管理',
           items: [{ path: '/erp/purchase', label: '采购管理' }]
-        },
-        {
-          title: '基础设置',
-          items: [{ path: '/erp/warehouses', label: '仓库管理' }]
         }
       )
     } else if (role === 'PURCHASER') {
       badge = 'ERP 采购端'
       groups.push(
         {
+          title: '仓储作业',
+          items: [
+            { path: '/erp/inventory', label: '库存管理' },
+            { path: '/erp/movements', label: '库存流水' }
+          ]
+        },
+        {
           title: '采购管理',
           items: [
             { path: '/erp/purchase', label: '采购管理' },
             { path: '/erp/suppliers', label: '供应商' }
-          ]
-        },
-        {
-          title: '库存查看',
-          items: [
-            { path: '/erp/inventory', label: '库存管理' },
-            { path: '/erp/movements', label: '库存流水' }
           ]
         }
       )
@@ -281,7 +263,7 @@ const portal = computed<Portal>(() => {
       badge = 'ERP 财务端'
       groups.push(
         {
-          title: '采购审批',
+          title: '采购管理',
           items: [{ path: '/erp/purchase', label: '采购管理' }]
         },
         merchantFinanceGroup()
@@ -360,7 +342,8 @@ async function logout() {
 }
 
 .brand-block {
-  padding: 18px 16px 8px;
+  padding: 20px 16px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 .brand {
@@ -389,14 +372,15 @@ async function logout() {
 
 .aside :deep(.el-menu) {
   border-right: none;
-  padding: 0 8px 16px;
+  padding: 4px 8px 16px;
 }
 
 .aside :deep(.el-menu-item-group__title) {
-  padding: 14px 12px 4px;
+  padding: 16px 12px 5px;
   font-size: 11px;
-  letter-spacing: 0.08em;
-  color: rgba(255, 255, 255, 0.45);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: rgba(255, 255, 255, 0.5);
 }
 
 .aside :deep(.el-menu-item) {
@@ -418,6 +402,8 @@ async function logout() {
 }
 
 .header {
+  height: 56px;
+  padding: 0 20px;
   background: #fff;
   border-bottom: 1px solid var(--color-border);
   display: flex;
@@ -461,7 +447,17 @@ async function logout() {
 }
 
 .main {
-  padding: 16px;
+  padding: 20px;
   overflow-y: auto;
+}
+
+@media (max-width: 900px) {
+  .header {
+    padding: 0 14px;
+  }
+
+  .main {
+    padding: 14px;
+  }
 }
 </style>

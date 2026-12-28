@@ -66,10 +66,11 @@
         </span>
       </div>
       <div class="sk-grid">
-        <router-link v-for="s in seckills" :key="s.id" :to="`/product/${s.spuId}`" class="sk-card">
+        <router-link v-for="s in seckills" :key="s.id" :to="`/product/${s.spuId}`" class="sk-card" :class="{ 'sold-out': s.soldOut }">
           <div class="sk-img">
             <img v-if="s.mainImage" :src="s.mainImage" :alt="s.spuName">
             <span v-else>{{ s.spuName.slice(0, 2) }}</span>
+            <span v-if="s.soldOut" class="sk-soldout">已抢光</span>
           </div>
           <div class="sk-info">
             <div class="sk-name">{{ s.spuName }}</div>
@@ -158,6 +159,7 @@ interface SeckillItem {
   perUserLimit: number
   startTime: string
   endTime: string
+  soldOut?: boolean
 }
 
 interface ClaimableCoupon {
@@ -225,6 +227,9 @@ function couponRateText(c: ClaimableCoupon) {
 }
 
 function seckillProgress(s: SeckillItem) {
+  if (s.soldOut || s.soldCount >= s.seckillStock) {
+    return 100
+  }
   return Math.min(100, Math.round((s.soldCount / Math.max(1, s.seckillStock)) * 100))
 }
 
@@ -649,6 +654,7 @@ onUnmounted(() => {
 }
 
 .sk-img {
+  position: relative;
   width: 92px;
   height: 92px;
   flex-shrink: 0;
@@ -660,6 +666,24 @@ onUnmounted(() => {
   justify-content: center;
   color: var(--text-4);
   font-size: var(--font-xs);
+}
+
+.sk-soldout {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.48);
+  color: var(--surface);
+  font-size: var(--font-xs);
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.sk-card.sold-out .sk-price,
+.sk-card.sold-out .sk-name {
+  opacity: 0.6;
 }
 
 .sk-img img {

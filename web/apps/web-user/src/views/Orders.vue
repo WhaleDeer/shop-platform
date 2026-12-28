@@ -15,14 +15,19 @@
           <span class="status" :class="`status-${statusClass(o.status)}`">{{ ORDER_STATUS[o.status] ?? o.status }}</span>
         </div>
         <div class="order-body">
-          <div class="order-shop"><AppIcon name="shop" />{{ o.shopName }}</div>
+          <router-link :to="`/shop/${o.merchantId}`" class="order-shop"><AppIcon name="shop" />{{ o.shopName }}</router-link>
           <div class="order-items">
-            <div v-for="it in o.items ?? []" :key="it.id" class="oi" @click="router.push(`/orders/${o.orderNo}`)">
-              <div class="oi-thumb">{{ it.spuName.slice(0, 2) }}</div>
-              <div class="oi-info">
-                <div class="oi-name">{{ it.spuName }}</div>
-                <div class="oi-spec">{{ it.skuName }} × {{ it.quantity }}</div>
-              </div>
+            <div v-for="it in o.items ?? []" :key="it.id" class="oi">
+              <router-link :to="`/product/${it.spuId}`" class="oi-main">
+                <div class="oi-thumb">
+                  <img v-if="it.skuImage" :src="it.skuImage" :alt="it.spuName">
+                  <template v-else>{{ it.spuName.slice(0, 2) }}</template>
+                </div>
+                <div class="oi-info">
+                  <div class="oi-name">{{ it.spuName }}</div>
+                  <div class="oi-spec">{{ it.skuName }} × {{ it.quantity }}</div>
+                </div>
+              </router-link>
               <div class="oi-price">¥{{ it.payAmount }}</div>
             </div>
           </div>
@@ -63,11 +68,12 @@ import AppIcon from '@/components/AppIcon.vue'
 interface OrderRow {
   id: number
   orderNo: string
+  merchantId: number
   shopName: string
   status: string
   payAmount: string
   createdAt: string
-  items?: { id: number; spuName: string; skuName: string; quantity: number; payAmount: string }[]
+  items?: { id: number; spuId: number; spuName: string; skuName: string; skuImage?: string | null; quantity: number; payAmount: string }[]
 }
 
 const route = useRoute()
@@ -231,6 +237,10 @@ onMounted(load)
   font-weight: 600;
 }
 
+.order-shop:hover {
+  color: var(--brand);
+}
+
 .order-shop .app-icon {
   color: var(--brand);
   font-size: 14px;
@@ -249,7 +259,19 @@ onMounted(load)
   align-items: center;
   gap: 9px;
   min-width: 0;
-  cursor: pointer;
+}
+
+.oi-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: inherit;
+}
+
+.oi-main:hover .oi-name {
+  color: var(--brand);
 }
 
 .oi-thumb {
@@ -258,6 +280,7 @@ onMounted(load)
   flex-shrink: 0;
   border: 1px solid var(--color-border);
   border-radius: 4px;
+  overflow: hidden;
   background: var(--surface-muted);
   color: var(--text-3);
   font-size: var(--font-xs);
@@ -265,6 +288,12 @@ onMounted(load)
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.oi-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .oi-info {

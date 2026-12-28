@@ -45,6 +45,7 @@ public class CatalogController {
     @GetMapping("/spus")
     public ApiResponse<PageResult<Map<String, Object>>> list(@RequestParam(required = false) String keyword,
                                                              @RequestParam(required = false) Long categoryId,
+                                                             @RequestParam(required = false) Long merchantId,
                                                              @RequestParam(required = false) BigDecimal minPrice,
                                                              @RequestParam(required = false) BigDecimal maxPrice,
                                                              @RequestParam(required = false) String sort,
@@ -52,6 +53,10 @@ public class CatalogController {
                                                              @RequestParam(defaultValue = "12") int pageSize) {
         StringBuilder where = new StringBuilder(VISIBLE_JOIN);
         List<Object> params = new ArrayList<>();
+        if (merchantId != null) {
+            where.append(" AND s.merchant_id = ? ");
+            params.add(merchantId);
+        }
         if (keyword != null && !keyword.isBlank()) {
             String kw = "%" + keyword.trim().replace("%", "\\%").replace("_", "\\_") + "%";
             where.append(" AND (s.name ILIKE ? OR s.subtitle ILIKE ?) ");
@@ -99,8 +104,23 @@ public class CatalogController {
         full[arr.length + 1] = (long) (p - 1) * ps;
         List<Map<String, Object>> list = db.rows(
                 "SELECT s.id, s.merchant_id, s.category_id, s.name, s.subtitle, s.main_image, s.min_price, s.max_price, s.sales_count, "
-                        + "m.shop_name, c.name AS category_name " + where + orderBy + " LIMIT ? OFFSET ?", full);
+                        + "m.shop_name, c.name AS category_name, "
+                        + "COALESCE((SELECT sum(i.stock - i.locked_stock) FROM sku k JOIN inventory i ON i.sku_id = k.id "
+                        + "JOIN warehouse w ON w.id = i.warehouse_id WHERE k.spu_id = s.id AND k.status = 'ENABLE' "
+                        + "AND w.merchant_id = s.merchant_id AND w.is_default = true), 0) AS available_stock "
+                        + where + orderBy + " LIMIT ? OFFSET ?", full);
         return ApiResponse.ok(PageResult.of(list, total, p, ps));
+    }
+
+    @GetMapping("/shops/{id}")
+    public ApiResponse<Map<String, Object>> shop(@PathVariable Long id) {
+        Map<String, Object> shop = db.row(
+                "SELECT id, shop_name, logo_url, description, notice FROM merchant "
+                        + "WHERE id = ? AND status = 'APPROVED' AND open_status = 'OPEN'", id);
+        if (shop == null) {
+            throw new BizException(ErrorCode.NOT_FOUND, "店铺不存在或已关闭");
+        }
+        return ApiResponse.ok(shop);
     }
 
     @GetMapping("/spus/{id}")

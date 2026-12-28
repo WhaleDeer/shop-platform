@@ -34,6 +34,15 @@
         <div class="value">{{ stats.pendingWithdrawalCount ?? 0 }}</div>
       </div>
     </div>
+
+    <h3 class="section-heading">常用入口</h3>
+    <div class="quick-link-grid">
+      <router-link to="/platform/merchants" class="stat-card quick-link-card">商家审核</router-link>
+      <router-link to="/platform/seckills" class="stat-card quick-link-card">秒杀审核</router-link>
+      <router-link to="/platform/finance/withdrawals" class="stat-card quick-link-card">提现审核</router-link>
+      <router-link to="/platform/finance/reconciliation" class="stat-card quick-link-card">对账管理</router-link>
+      <router-link to="/platform/orders" class="stat-card quick-link-card">平台订单</router-link>
+    </div>
   </div>
 </template>
 

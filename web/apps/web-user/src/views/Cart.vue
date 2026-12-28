@@ -17,7 +17,7 @@
         <div class="cart-box">
           <div v-for="group in groups" :key="group.merchantId" class="cart-group">
             <div class="cart-shop">
-              <span class="shop-name">{{ group.shopName }}</span>
+              <router-link :to="`/shop/${group.merchantId}`" class="shop-name">{{ group.shopName }}</router-link>
               <span class="muted">{{ group.items.length }} 件商品</span>
             </div>
             <div v-for="item in group.items" :key="item.id" class="ci" :class="{ invalid: !saleable(item) }">
@@ -238,6 +238,10 @@ onMounted(async () => {
 
 .shop-name {
   font-weight: 600;
+}
+
+.shop-name:hover {
+  color: var(--brand);
 }
 
 .ci {

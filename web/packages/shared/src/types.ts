@@ -55,6 +55,11 @@ export interface SkuItem {
   availableStock?: number
 }
 
+export interface SpecDefItem {
+  name: string
+  values: string[]
+}
+
 export interface SpuItem {
   id: number
   merchantId?: number
@@ -66,7 +71,7 @@ export interface SpuItem {
   images?: string[]
   description?: string
   attrs?: Record<string, unknown>
-  specDef?: unknown[]
+  specDef?: SpecDefItem[]
   status: string
   salesCount?: number
   minPrice?: string
@@ -74,6 +79,7 @@ export interface SpuItem {
   skuCount?: number
   totalStock?: number
   defaultStock?: number
+  availableStock?: number
   shopName?: string
   createdAt?: string
   skus?: SkuItem[]

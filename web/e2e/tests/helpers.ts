@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext, type Page } from '@playwright/test'
+import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import { Client } from 'pg'
 
 export const USER_URL = process.env.E2E_USER_URL ?? 'http://localhost:5173'
@@ -55,6 +55,28 @@ export async function findSpuId(request: APIRequestContext, name: string): Promi
   return spu.id as number
 }
 
+async function pickRegionOption(page: Page, dialog: Locator, index: number, preferred?: string) {
+  const select = dialog.locator('.region-row .el-select').nth(index)
+  const wrapper = select.locator('.el-select__wrapper')
+  if (await wrapper.count()) {
+    await wrapper.first().click()
+  } else {
+    await select.click()
+  }
+  const dropdown = page.locator('.el-select-dropdown:visible').last()
+  await expect(dropdown).toBeVisible()
+  if (preferred) {
+    const preferredItem = dropdown.locator('.el-select-dropdown__item', { hasText: preferred }).first()
+    if (await preferredItem.count()) {
+      await preferredItem.click()
+      await expect(dropdown).toBeHidden()
+      return
+    }
+  }
+  await dropdown.locator('.el-select-dropdown__item').first().click()
+  await expect(dropdown).toBeHidden()
+}
+
 async function ensureAddress(page: Page) {
   await expect(page.locator('.checkout-page')).toBeVisible()
   await expect(page.locator('.co-item').first()).toBeVisible()
@@ -64,9 +86,9 @@ async function ensureAddress(page: Page) {
     await expect(dialog).toBeVisible()
     await dialog.getByPlaceholder('收货人姓名').fill('测试收货人')
     await dialog.getByPlaceholder('11 位手机号').fill('13800001111')
-    await dialog.getByPlaceholder('省', { exact: true }).fill('测试省')
-    await dialog.getByPlaceholder('市', { exact: true }).fill('测试市')
-    await dialog.getByPlaceholder('区', { exact: true }).fill('测试区')
+    await pickRegionOption(page, dialog, 0, '广东省')
+    await pickRegionOption(page, dialog, 1, '深圳市')
+    await pickRegionOption(page, dialog, 2, '南山区')
     await dialog.getByPlaceholder('街道、门牌号等').fill('测试路 1 号')
     await dialog.getByRole('button', { name: '保存', exact: true }).click()
     await expect(dialog).toBeHidden()

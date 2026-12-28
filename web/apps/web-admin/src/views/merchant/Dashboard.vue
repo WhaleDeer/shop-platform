@@ -22,6 +22,14 @@
         <div class="value">{{ stats.lowStockCount ?? 0 }}</div>
       </div>
     </div>
+
+    <h3 class="section-heading">常用入口</h3>
+    <div class="quick-link-grid">
+      <router-link to="/merchant/products" class="stat-card quick-link-card">商品管理</router-link>
+      <router-link to="/merchant/orders" class="stat-card quick-link-card">订单管理</router-link>
+      <router-link to="/merchant/after-sales" class="stat-card quick-link-card">售后管理</router-link>
+      <router-link to="/merchant/coupons" class="stat-card quick-link-card">营销活动</router-link>
+    </div>
   </div>
 </template>
 

@@ -35,7 +35,7 @@
         <section v-for="g in groups" :key="g.merchantId" class="co-card co-group">
           <div class="co-shop">
             <AppIcon name="shop" class="shop-ic" />
-            <strong>{{ g.shopName }}</strong>
+            <router-link :to="`/shop/${g.merchantId}`" class="co-shop-link">{{ g.shopName }}</router-link>
           </div>
           <div v-for="it in g.items" :key="it.skuId" class="co-item">
             <div class="co-item-img">
@@ -363,7 +363,7 @@ async function submit() {
     if (data.orderNos.length === 1) {
       await router.replace(`/pay/${data.orderNos[0]}`)
     } else {
-      await router.replace({ path: '/orders', query: { status: 'PENDING_PAY' } })
+      await router.replace({ path: '/pay', query: { orderNos: data.orderNos.join(',') } })
     }
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '下单失败')
@@ -474,6 +474,14 @@ onMounted(load)
 .shop-ic {
   color: var(--brand);
   font-size: 14px;
+}
+
+.co-shop-link {
+  font-weight: 700;
+}
+
+.co-shop-link:hover {
+  color: var(--brand);
 }
 
 .co-item {

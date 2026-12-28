@@ -15,9 +15,31 @@
       </el-form-item>
       <el-form-item label="省 / 市 / 区">
         <div class="region-row">
-          <el-input v-model="form.province" placeholder="省" />
-          <el-input v-model="form.city" placeholder="市" />
-          <el-input v-model="form.district" placeholder="区" />
+          <el-select
+            v-model="form.province"
+            placeholder="省"
+            aria-label="省"
+            @change="onProvinceChange"
+          >
+            <el-option v-for="p in provinceSelectOptions" :key="p.value" :label="p.label" :value="p.value" />
+          </el-select>
+          <el-select
+            v-model="form.city"
+            placeholder="市"
+            aria-label="市"
+            :disabled="!form.province"
+            @change="onCityChange"
+          >
+            <el-option v-for="c in citySelectOptions" :key="c.value" :label="c.label" :value="c.value" />
+          </el-select>
+          <el-select
+            v-model="form.district"
+            placeholder="区"
+            aria-label="区"
+            :disabled="!form.city"
+          >
+            <el-option v-for="d in districtSelectOptions" :key="d.value" :label="d.label" :value="d.value" />
+          </el-select>
         </div>
       </el-form-item>
       <el-form-item label="详细地址">
@@ -35,10 +57,11 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { ApiError, type AddressItem } from '@shop/shared'
 import { http } from '@/api/http'
+import { citiesOf, districtsOf, ensureOption, provinceOptions } from '@/utils/area'
 
 const props = defineProps<{ modelValue: boolean; editing?: AddressItem | null }>()
 const emit = defineEmits<{
@@ -56,6 +79,19 @@ const form = reactive({
   detail: '',
   isDefault: false
 })
+
+const provinceSelectOptions = computed(() => ensureOption(provinceOptions, form.province))
+const citySelectOptions = computed(() => ensureOption(citiesOf(form.province), form.city))
+const districtSelectOptions = computed(() => ensureOption(districtsOf(form.province, form.city), form.district))
+
+function onProvinceChange() {
+  form.city = ''
+  form.district = ''
+}
+
+function onCityChange() {
+  form.district = ''
+}
 
 function reset() {
   Object.assign(form, { receiver: '', phone: '', province: '', city: '', district: '', detail: '', isDefault: false })
@@ -90,12 +126,20 @@ async function submit() {
   const city = form.city.trim()
   const district = form.district.trim()
   const detail = form.detail.trim()
-  if (!receiver || !province || !city || !district || !detail) {
-    ElMessage.warning('请填写完整的收货人、省市区和详细地址')
+  if (!receiver) {
+    ElMessage.warning('请填写收货人')
     return
   }
   if (!/^1\d{10}$/.test(phone)) {
     ElMessage.warning('请输入正确的 11 位手机号')
+    return
+  }
+  if (!province || !city || !district) {
+    ElMessage.warning('请选择完整的省/市/区')
+    return
+  }
+  if (!detail) {
+    ElMessage.warning('请填写详细地址')
     return
   }
   saving.value = true
@@ -118,8 +162,13 @@ async function submit() {
 
 <style scoped>
 .region-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
+  width: 100%;
+}
+
+.region-row :deep(.el-select) {
   width: 100%;
 }
 </style>

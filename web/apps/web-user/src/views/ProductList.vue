@@ -10,10 +10,7 @@
       </template>
     </div>
 
-    <form class="list-search" @submit.prevent="search">
-      <el-input v-model="query.keyword" placeholder="搜索商品名称，如：耳机" clearable aria-label="搜索商品" />
-      <el-button type="primary" native-type="submit">搜索</el-button>
-    </form>
+    <SearchSuggest v-model="query.keyword" class="list-search" compact @search="onSuggestSearch" />
 
     <div class="filter-card">
       <div class="filter-row">
@@ -78,6 +75,10 @@
       />
     </div>
     <el-empty v-else-if="!loading" description="没有找到相关商品">
+      <div class="empty-hot">
+        <span class="muted">试试搜索：</span>
+        <button v-for="w in HOT_WORDS" :key="w" type="button" class="empty-hot-word" @click="quickSearch(w)">{{ w }}</button>
+      </div>
       <el-button @click="resetFilters">重置筛选</el-button>
     </el-empty>
 
@@ -103,6 +104,8 @@ import { http } from '@/api/http'
 import AppIcon from '@/components/AppIcon.vue'
 import ProductCard from '@/components/ProductCard.vue'
 import ProductCardSkeleton from '@/components/ProductCardSkeleton.vue'
+import SearchSuggest from '@/components/SearchSuggest.vue'
+import { HOT_WORDS } from '@/utils/search'
 
 interface SeckillItem {
   spuId: number
@@ -238,6 +241,18 @@ function search() {
   load()
 }
 
+function onSuggestSearch(kw: string) {
+  query.keyword = kw
+  query.page = 1
+  load()
+}
+
+function quickSearch(word: string) {
+  query.keyword = word
+  query.page = 1
+  load()
+}
+
 function pickSort(kind: 'default' | 'sales' | 'price' | 'new') {
   if (kind === 'price') {
     query.sort = query.sort === 'price_asc' ? 'price_desc' : 'price_asc'
@@ -294,13 +309,33 @@ onMounted(() => {
 }
 
 .list-search {
-  display: flex;
-  gap: 8px;
   margin-bottom: 10px;
 }
 
-.list-search :deep(.el-input) {
-  flex: 1;
+.empty-hot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  font-size: var(--font-xs);
+}
+
+.empty-hot-word {
+  padding: 2px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-subtle);
+  color: var(--text-2);
+  font-size: var(--font-xs);
+  cursor: pointer;
+}
+
+.empty-hot-word:hover {
+  border-color: rgba(225, 37, 27, 0.35);
+  background: var(--brand-soft);
+  color: var(--brand);
 }
 
 .filter-card {
