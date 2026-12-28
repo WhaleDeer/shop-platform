@@ -22,6 +22,8 @@ shop-platform/
     packages/shared/      共享 http（401 单飞 refresh）、token 存取、格式化、常量、类型
     apps/web-user/        用户端商城（端口 5173，base /，京东风 UI：tokens.css + components/）
     apps/web-admin/       管理后台（端口 5174，base /admin/，按角色渲染商家/ERP/平台菜单）
+    e2e/                  Playwright 端到端测试（下单 / 售后 / 结算 三条主链路）
+  .github/workflows/ci.yml  GitHub Actions：后端 mvn test + 前端构建 + Playwright E2E
   deploy/                 Dockerfile、Nginx 配置、deploy.sh、postgres 初始化脚本
   docs/deploy.md          服务器上线步骤（域名、HTTPS、备份、升级）
   docs/UI-SPEC.md         用户端 UI 令牌、共享组件与页面规范
@@ -88,7 +90,23 @@ mvn test
 # 前端构建与类型检查
 cd web
 pnpm -r build
+
+# E2E 类型检查
+pnpm e2e:typecheck
+
+# Playwright E2E（需要后端 dev profile + 5173/5174 dev server 已启动；使用独立 shop_e2e 库）
+# 本地复用系统 Chrome：PW_CHANNEL=chrome pnpm e2e（CI 使用 Playwright Chromium）
+pnpm e2e
 ```
+
+**E2E 说明**
+
+- 用例：`order.spec.ts`（登录 → 立即购买 → 新增地址 → 提交订单 → 余额支付）、`aftersale.spec.ts`（申请仅退款 → 商家同意 → 退款完成）、`settlement.spec.ts`（支付 → ERP 发货 → 确认收货 → 平台补跑昨日结算 → 确认 → 打款 → 商家侧可见）。
+- 默认连接：用户端 `localhost:5173`、后台 `localhost:5174/admin`、接口 `localhost:8080`（须用 `localhost`，后端 CORS 白名单默认只允许 `http://localhost:5173/5174`）、数据库 `postgresql://shop:shop_dev_pw@127.0.0.1:5433/shop_e2e`（可用 `E2E_USER_URL` / `E2E_ADMIN_URL` / `E2E_API_URL` / `E2E_DB_URL` 覆盖）。
+- 结算用例会将本次成交账本 `created_at` 回拨 1 天（仅测试夹具），使平台端可按昨天补跑；请使用全新 `shop_e2e` 库，避免与旧结算单冲突。
+- 浏览器安装（CI 用）：`cd web && pnpm --filter e2e exec playwright install --with-deps chromium`。
+
+**CI**：`.github/workflows/ci.yml` 在 push main / PR 时并行运行 `backend-test`（Postgres 16 + Redis 7 服务容器，`mvn -B test`）与 `e2e`（`pnpm install --frozen-lockfile`、`pnpm -r build`、打包后端、启动 dev 后端与两端 Vite、运行 3 条 Playwright 主链路）。
 
 测试类：`AuthRbacTest`、`OrderConcurrencyTest`、`OrderFlowTest`、`CouponTest`、`CouponSeckillTest`、`PaymentCallbackTest`、`AfterSaleFlowTest`、`SettlementWithdrawTest`、`ReconciliationTest`、`SecuritySimTest`（每用例前 TRUNCATE 业务表 + Redis FLUSHDB）。
 

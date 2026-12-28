@@ -18,7 +18,9 @@
 - 后端构建：`cd server && mvn -DskipTests package`
 - 后端 dev：`java -jar target/shop-server.jar --spring.profiles.active=dev`（demo-seed=true，自动种子演示数据）
 - 后端测试：`cd server && mvn test`（profile=test，连 `shop_test` @5433 + Redis；`BaseIntegrationTest` 每用例 TRUNCATE 业务表 + FLUSHDB；SimNotifyJob 在测试中回调地址为 `http://127.0.0.1:1`，回调通过直接签名调用 `/api/pay/callback/*` 验证）
-- 前端：`cd web && pnpm install`（若 lockfile 变更用 `--no-frozen-lockfile`）；`pnpm dev:user` / `pnpm dev:admin`；`pnpm -r build`；`pnpm typecheck`
+- 前端：`cd web && pnpm install`（若 lockfile 变更用 `--no-frozen-lockfile`）；`pnpm dev:user` / `pnpm dev:admin`；`pnpm -r build`；`pnpm typecheck`；`pnpm e2e:typecheck`
+- E2E（`web/e2e`，Playwright）：`pnpm e2e` 需先起 dev 后端（独立 `shop_e2e` 库）+ 两端 Vite；本地复用系统 Chrome 用 `PW_CHANNEL=chrome`；3 条主链路 `order` / `aftersale` / `settlement`；结算用例会把成交账本回拨 1 天（测试夹具），不要指向 dev 库
+- CI：`.github/workflows/ci.yml`（backend-test: `mvn -B test`；e2e: `pnpm -r build` + Playwright Chromium，Postgres16 5433 + Redis7 6379，`TZ=Asia/Shanghai`）；改 E2E 或 workflow 后本地先跑 `pnpm -r build` + `pnpm e2e:typecheck` + `pnpm e2e`，推送后看 `gh run watch`
 - 整栈：`docker compose up -d --build`（本机无 Docker 未执行，交付服务器验证）
 
 ## 演示账号（dev）

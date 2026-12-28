@@ -6,6 +6,8 @@
     "dev:user": "pnpm --filter web-user dev",
     "dev:admin": "pnpm --filter web-admin dev",
     "build": "pnpm -r build",
-    "typecheck": "pnpm -r exec vue-tsc --noEmit"
+    "typecheck": "pnpm -r exec vue-tsc --noEmit",
+    "e2e": "pnpm --filter e2e test",
+    "e2e:typecheck": "pnpm --filter e2e typecheck"
   }
 }

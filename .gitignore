@@ -9,6 +9,8 @@ node_modules/
 web/**/dist/
 web/**/pnpm-debug.log
 web/**/.vite/
+web/e2e/playwright-report/
+web/e2e/test-results/
 
 # Runtime
 uploads/
