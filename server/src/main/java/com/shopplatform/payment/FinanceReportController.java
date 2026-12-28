@@ -30,12 +30,13 @@ public class FinanceReportController {
         Long merchantId = AuthContext.requireFinance();
         LocalDate e = end != null ? end : LocalDate.now(java.time.ZoneId.of("Asia/Shanghai"));
         LocalDate s = start != null ? start : e.minusDays(6);
+        // 口径统一为账本入账日（完成日确认收入/佣金，售后退款当日冲减），与结算单/账本一致
         List<Map<String, Object>> rows = db.rows(
                 "WITH days AS (SELECT generate_series(?::date, ?::date, '1 day')::date AS d) "
                         + "SELECT to_char(d, 'YYYY-MM-DD') AS biz_date, "
-                        + "(SELECT count(*) FROM trade_order o WHERE o.merchant_id = ? AND o.status IN ('PAID','SHIPPED','COMPLETED') AND o.pay_time::date = d) AS order_count, "
-                        + "COALESCE((SELECT sum(o.pay_amount) FROM trade_order o WHERE o.merchant_id = ? AND o.status IN ('PAID','SHIPPED','COMPLETED') AND o.pay_time::date = d), 0) AS sales_amount, "
-                        + "COALESCE((SELECT sum(r.amount) FROM refund r WHERE r.merchant_id = ? AND r.created_at::date = d), 0) AS refund_amount, "
+                        + "(SELECT count(DISTINCT l.order_id) FROM merchant_ledger l WHERE l.merchant_id = ? AND l.type = 'SALE_INCOME' AND l.created_at::date = d) AS order_count, "
+                        + "COALESCE((SELECT sum(l.amount) FROM merchant_ledger l WHERE l.merchant_id = ? AND l.type = 'SALE_INCOME' AND l.created_at::date = d), 0) AS sales_amount, "
+                        + "COALESCE((SELECT sum(-l.amount) FROM merchant_ledger l WHERE l.merchant_id = ? AND l.type = 'REFUND_DEDUCT' AND l.created_at::date = d), 0) AS refund_amount, "
                         + "COALESCE((SELECT sum(-l.amount) FROM merchant_ledger l WHERE l.merchant_id = ? AND l.type = 'COMMISSION' AND l.created_at::date = d), 0) AS commission_amount "
                         + "FROM days ORDER BY d",
                 s, e, merchantId, merchantId, merchantId, merchantId);
@@ -68,9 +69,13 @@ public class FinanceReportController {
         LocalDate s = start != null ? start : e.minusDays(29);
         int lim = Math.min(100, Math.max(1, limit));
         return ApiResponse.ok(db.rows(
-                "SELECT oi.spu_id, oi.sku_id, oi.spu_name, oi.sku_name, sum(oi.quantity) AS quantity, sum(oi.pay_amount) AS sales_amount "
-                        + "FROM trade_order_item oi JOIN trade_order o ON o.id = oi.order_id "
-                        + "WHERE o.merchant_id = ? AND o.status IN ('PAID','SHIPPED','COMPLETED') AND o.pay_time::date BETWEEN ? AND ? "
+                "SELECT oi.spu_id, oi.sku_id, oi.spu_name, oi.sku_name, "
+                        + "sum(CASE WHEN l.type = 'SALE_INCOME' THEN 1 ELSE 0 END) AS order_count, "
+                        + "sum(CASE WHEN l.type = 'SALE_INCOME' THEN oi.quantity ELSE 0 END) AS quantity, "
+                        + "sum(CASE WHEN l.type = 'SALE_INCOME' THEN l.amount ELSE 0 END) AS sales_amount, "
+                        + "sum(CASE WHEN l.type = 'REFUND_DEDUCT' THEN -l.amount ELSE 0 END) AS refund_amount "
+                        + "FROM merchant_ledger l JOIN trade_order_item oi ON oi.id = l.order_item_id "
+                        + "WHERE l.merchant_id = ? AND l.type IN ('SALE_INCOME','REFUND_DEDUCT') AND l.created_at::date BETWEEN ? AND ? "
                         + "GROUP BY oi.spu_id, oi.sku_id, oi.spu_name, oi.sku_name ORDER BY sales_amount DESC LIMIT ?",
                 merchantId, s, e, lim));
     }

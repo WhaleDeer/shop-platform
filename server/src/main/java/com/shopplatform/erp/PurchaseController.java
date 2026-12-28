@@ -129,7 +129,8 @@ public class PurchaseController {
     @Audit(module = "purchase", action = "submit")
     public ApiResponse<Map<String, Object>> submit(@PathVariable Long id) {
         Long merchantId = AuthContext.requireActiveStaff("ERP", "PURCHASER");
-        requirePo(merchantId, id);
+        Map<String, Object> po = requirePo(merchantId, id);
+        validateRefsForPo(merchantId, po);
         int updated = db.update("UPDATE purchase_order SET status = 'SUBMITTED', updated_at = now() WHERE id = ? AND status = 'DRAFT'", id);
         if (updated == 0) {
             throw new BizException(ErrorCode.CONFLICT, "仅草稿采购单可以提交");
@@ -140,8 +141,9 @@ public class PurchaseController {
     @PostMapping("/{id}/approve")
     @Audit(module = "purchase", action = "approve")
     public ApiResponse<Map<String, Object>> approve(@PathVariable Long id) {
-        Long merchantId = AuthContext.requireActiveStaff("ERP", "FINANCE");
-        requirePo(merchantId, id);
+        Long merchantId = AuthContext.requireStaff("ERP", "FINANCE");
+        Map<String, Object> po = requirePo(merchantId, id);
+        validateRefsForPo(merchantId, po);
         int updated = db.update("UPDATE purchase_order SET status = 'APPROVED', approved_by = ?, approved_at = now(), updated_at = now() "
                 + "WHERE id = ? AND status = 'SUBMITTED'", AuthContext.requireLogin().accountId(), id);
         if (updated == 0) {
@@ -162,15 +164,31 @@ public class PurchaseController {
         return ApiResponse.ok(detail(id).getData());
     }
 
+    @PostMapping("/{id}/close")
+    @Audit(module = "purchase", action = "close")
+    public ApiResponse<Map<String, Object>> close(@PathVariable Long id) {
+        Long merchantId = AuthContext.requireStaff("ERP", "PURCHASER", "FINANCE");
+        requirePo(merchantId, id);
+        int updated = db.update("UPDATE purchase_order SET status = 'CANCELLED', updated_at = now() WHERE id = ? AND status IN ('APPROVED','PARTIAL_RECEIVED')", id);
+        if (updated == 0) {
+            throw new BizException(ErrorCode.CONFLICT, "仅已审批或部分收货的采购单可以关闭");
+        }
+        return ApiResponse.ok(detail(id).getData());
+    }
+
     @PostMapping("/{id}/receive")
     @Audit(module = "purchase", action = "receive")
     @Transactional(rollbackFor = Exception.class)
     public ApiResponse<Map<String, Object>> receive(@PathVariable Long id, @Valid @RequestBody ReceiveReq req) {
-        Long merchantId = AuthContext.requireActiveStaff("ERP", "WAREHOUSE");
+        Long merchantId = AuthContext.requireStaff("ERP", "WAREHOUSE");
         db.row("SELECT id FROM purchase_order WHERE id = ? AND merchant_id = ? FOR UPDATE", id, merchantId);
         Map<String, Object> po = requirePo(merchantId, id);
         if (!"APPROVED".equals(po.get("status")) && !"PARTIAL_RECEIVED".equals(po.get("status"))) {
             throw new BizException(ErrorCode.CONFLICT, "当前状态不可收货");
+        }
+        Map<String, Object> receiveWh = db.row("SELECT status FROM warehouse WHERE id = ? AND merchant_id = ?", po.get("warehouseId"), merchantId);
+        if (receiveWh == null || !"ENABLE".equals(receiveWh.get("status"))) {
+            throw new BizException(ErrorCode.CONFLICT, "入库仓库已停用，无法收货；请先启用仓库");
         }
         if (req.items() == null || req.items().isEmpty()) {
             throw new BizException(ErrorCode.VALIDATION_ERROR, "请填写收货明细");
@@ -196,6 +214,14 @@ public class PurchaseController {
         db.update("UPDATE purchase_order SET status = ?, updated_at = now() WHERE id = ? AND status IN ('APPROVED','PARTIAL_RECEIVED')",
                 newStatus, id);
         return ApiResponse.ok(detail(id).getData());
+    }
+
+    private void validateRefsForPo(long merchantId, Map<String, Object> po) {
+        long supplierId = ((Number) po.get("supplierId")).longValue();
+        long warehouseId = ((Number) po.get("warehouseId")).longValue();
+        List<ItemReq> items = db.rows("SELECT sku_id FROM purchase_order_item WHERE po_id = ?", po.get("id")).stream()
+                .map(r -> new ItemReq(((Number) r.get("skuId")).longValue(), 1, BigDecimal.ONE)).toList();
+        validateRefs(merchantId, new PurchaseReq(supplierId, warehouseId, items, null));
     }
 
     private void validateRefs(long merchantId, PurchaseReq req) {

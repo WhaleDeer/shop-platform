@@ -46,7 +46,7 @@
 - 订单状态：PENDING_PAY → PAID → SHIPPED → COMPLETED；PENDING_PAY → CANCELLED；售后退款把剩余可发项退完时 PAID/SHIPPED → REFUNDED（web 端 ORDER_STATUS 标签待补）；发货只发 `refunded_amount < pay_amount` 的订单项；PAID 仅退款释放 locked_stock（不走 stock_movement），退款全部完成关闭订单与 PENDING 支付；售后申请锁订单+订单项并有部分唯一索引
 - 账本口径：仅订单 COMPLETED 确认 SALE_INCOME + 负 COMMISSION；未完成订单售后退款不写账本，完成时跳过全退项；已完成订单售后退款写 REFUND_DEDUCT -pay 并冲回 COMMISSION（正数）使商品净额为 0；结算对未结算账本 `FOR UPDATE` 锁定后聚合并按 id 绑定 settlement_id
 - 定时任务（`job/`）：全部先 `JobLock.tryLock` Redis SET NX，执行后 `unlock`；SimNotifyJob 每 2s 投递模拟回调，重试 5·2^(n-1) 秒封顶 120s，10 次失败置 FAILED
-- 数据库结构以 `server/src/main/resources/db/migration/` 为准（V1 全量 + V2 after_sale + V3 REFUNDED 状态与售后活跃唯一索引 + V4 默认仓库存行回填）；改字段需新增迁移
+- 数据库结构以 `server/src/main/resources/db/migration/` 为准（V1 全量 + V2 after_sale + V3 REFUNDED 状态与售后活跃唯一索引 + V4 默认仓库存行回填 + V5 调拨流水类型）；改字段需新增迁移
 - 数据一致性：折扣分摊用“分”最大余数法（每项非负且≤商品小计）；满减 reduce 必须 < threshold，预览与下单共用 0.01 保底口径；盘点完成按当前库存算差异流水并去重 SKU；采购收货锁采购单；对账 STOCK 统计 PENDING_PAY 与未退款 PAID 的 locked_stock；数据源会话时区 `Asia/Shanghai`，默认日期用 `LocalDate.now(ZoneId.of("Asia/Shanghai"))`
 - 会话与验证码：refresh 仅存 Redis jti 并登记 `auth:account-refresh:<accountId>`，refresh 用 Lua 原子消费；改密/员工重置/禁用账号/登出吊销对应 refresh；`/api/auth/logout` 允许只凭 refresh token；短信验证码 5 分钟可复用但错 5 次即作废（失败计数 `auth:sms:try:*`）
 - 审计：`AuditAspect` 脱敏 password/token/secret/accountNo/phone/receiver/contactPhone/accountName/address detail/businessLicenseUrl；detail 超 4000 字符落合法 JSON 摘要（`truncated=true` + `argsPreview`）而非裸截断；提现审核响应 account_no 掩码
@@ -56,4 +56,15 @@
 - 优惠券：平台统一每人每券限领 1 张——`CouponService.claim` 按 `user_coupon` 累计领取数 ≥ 1 拒绝（COUPON_LIMIT），建券接口 `CouponReq` 不再收 `perUserLimit`（DB 列固定写 1）；`GET /api/coupons/claimable` 返回 `claimed_count`（未登录为 0），用户端已领按钮置灰「已领取」
 - 商品规格：`spu.spec_def` 存 `[{"name":"颜色","values":["黑","白"]}]`，`sku.specs` 为 `{规格名:规格值}`；商家后台商品编辑按「规格名 + 逗号分隔规格值」录入并自动笛卡尔积生成 SKU 行（不再手写 JSON），旧数据无 spec_def 时由 SKU specs 归纳
 - 演示数据（DemoDataSeeder）：商品多为多规格组合（颜色×尺码/内存×存储等），幂等策略——已有 SPU 会补齐缺失 SKU、回填 spec_def 并重算 min/max_price；演示券 per_user_limit 统一 1
+- 库存口径：默认仓可售库存（`stock - locked_stock`）是唯一「可买库存」——商品详情/列表、购物车（列表/加购/改数量）、结算预览、下单锁库、上架校验均按默认仓统计；仓间调拨 `POST /api/erp/inventory/transfer`（`TRANSFER_OUT/TRANSFER_IN` 流水）；切换默认仓需目标仓 `ENABLE` 且有可售库存；仓库可停用（默认仓或有库存的仓不可停用）
+- 商品规格变更：编辑商品时未随请求提交的旧 SKU 自动置 `DISABLE`；旧 SKU 有库存/锁定库存时返回 409，提示先在 ERP 清零或调拨
+- 类目停用：`VISIBLE_JOIN`、商品详情、上架、下单 `loadSaleableSku` 均校验本级与父类目 `ENABLE`；停用类目下商品不可见、不可下单、不可上架
+- 售后：`confirm-received` 要求买家已填写退货物流（`return_shipped_at` 非空），前端未填时按钮不出；退货入库 `operator_id` 为操作账号 id
+- 入驻：被拒后 `POST /api/user/merchant-applies/retry` 可携带 `ApplyReq` 更新资料再置 `PENDING`
+- 结算/对账：手动补跑结算仅允许已结束自然日（默认昨天，`job:settlement` 锁，今天/未来 400）；对账为当前全量一致性快照（`biz_date` 为批次日期，定时/手动共用 `job:reconciliation` 锁）；`JobLock` 值为持有令牌、Lua 校验后删除，TTL 300s
+- 财务口径：销售日报按 `merchant_ledger` 入账日聚合（SALE_INCOME/COMMISSION/REFUND_DEDUCT），Top 商品按账本销售额；佣金率 `0 ≤ r < 1`（上限 0.9999）
+- 采购/盘点/发货：采购 `submit`/`approve` 重跑引用校验（供应商/仓库/SKU 启用），新增 `POST /api/erp/purchase-orders/{id}/close`（APPROVED/PARTIAL_RECEIVED→CANCELLED，保留已收）；盘点 `diff` 按完成时实时库存差额（与流水一致）；待发货明细过滤已退款商品，订单存在 `APPLYING` 售后时禁止发货
+- 冻结商家（FROZEN）：商家门户裁剪菜单并提示；ERP 端显示警示横幅；采购审批/收货、发货（`requireStaff`）可继续，新建采购/库存调整/盘点/仓库维护仍走 `requireActiveStaff` 拒绝
+- 秒杀/券：创建秒杀要求 SPU 在售且结束时间晚于当前，平台审核复验（未结束/在售/启用/价差）并可 `POST /api/admin/seckills/{id}/stop`；秒杀限购统计排除已退款订单；券/秒杀结束时间须晚于当前，停止仅允许 `ACTIVE`
+- 配置：`/api/admin/configs` 读/写均仅 SUPER；`GET /api/config/public` 返回 `siteName`，前端标题/品牌/登录页从该接口读取
 - 禁止：`account_type` 列、真实支付渠道、用户余额提现、Tailwind/图表库

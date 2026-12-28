@@ -29,12 +29,12 @@
       </el-table-column>
       <el-table-column label="状态" width="90">
         <template #default="{ row }">
-          <el-tag :type="row.status === 'ACTIVE' ? 'success' : 'info'">{{ row.status === 'ACTIVE' ? '发放中' : '已停止' }}</el-tag>
+          <el-tag :type="couponStatus(row).type">{{ couponStatus(row).label }}</el-tag>
         </template>
       </el-table-column>
       <el-table-column label="操作" width="100">
         <template #default="{ row }">
-          <el-button v-if="row.status === 'ACTIVE'" size="small" type="danger" @click="stop(row)">停止</el-button>
+          <el-button v-if="canStop(row)" size="small" type="danger" @click="stop(row)">停止</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -103,6 +103,24 @@ const form = reactive({
   name: '', type: 'FIXED', thresholdAmount: '0', discountAmount: '', discountRate: '',
   maxDiscountAmount: '', totalCount: 100, startTime: '', endTime: ''
 })
+
+function couponStatus(row: { status: string; startTime: string; endTime: string }) {
+  if (row.status !== 'ACTIVE') {
+    return { label: '已停止', type: 'info' as const }
+  }
+  const now = Date.now()
+  if (new Date(row.startTime).getTime() > now) {
+    return { label: '未开始', type: 'warning' as const }
+  }
+  if (new Date(row.endTime).getTime() <= now) {
+    return { label: '已结束', type: 'info' as const }
+  }
+  return { label: '发放中', type: 'success' as const }
+}
+
+function canStop(row: { status: string; endTime: string }) {
+  return row.status === 'ACTIVE' && new Date(row.endTime).getTime() > Date.now()
+}
 
 async function load() {
   loading.value = true

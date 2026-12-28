@@ -108,6 +108,8 @@ export interface CartItem {
   skuStatus: string
   merchantStatus: string
   openStatus: string
+  categoryStatus?: string
+  parentCategoryStatus?: string
 }
 
 export interface OrderItem {
@@ -192,6 +194,7 @@ export interface OrderDetail {
   cancelTime?: string | null
   cancelReason?: string | null
   createdAt: string
+  payExpireAt?: string
   items?: OrderItem[]
   statusLogs?: OrderStatusLog[]
   shipment?: ShipmentInfo | null

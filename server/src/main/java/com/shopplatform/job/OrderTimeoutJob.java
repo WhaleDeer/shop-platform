@@ -26,7 +26,8 @@ public class OrderTimeoutJob {
 
     @Scheduled(fixedDelay = 30000, zone = "Asia/Shanghai")
     public void run() {
-        if (!jobLock.tryLock("job:order-timeout", 50)) {
+        String lockToken = jobLock.tryLock("job:order-timeout", 300);
+        if (lockToken == null) {
             return;
         }
         try {
@@ -42,7 +43,7 @@ public class OrderTimeoutJob {
                 }
             }
         } finally {
-            jobLock.unlock("job:order-timeout");
+            jobLock.unlock("job:order-timeout", lockToken);
         }
     }
 }

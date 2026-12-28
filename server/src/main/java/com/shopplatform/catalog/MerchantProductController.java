@@ -111,7 +111,8 @@ public class MerchantProductController {
             throw new BizException(ErrorCode.NOT_FOUND, "商品不存在");
         }
         spu.put("skus", db.rows(
-                "SELECT k.*, (SELECT coalesce(sum(i.stock - i.locked_stock), 0) FROM inventory i WHERE i.sku_id = k.id) AS available_stock "
+                "SELECT k.*, (SELECT coalesce(sum(i.stock - i.locked_stock), 0) FROM inventory i JOIN warehouse w ON w.id = i.warehouse_id "
+                        + "WHERE i.sku_id = k.id AND w.merchant_id = k.merchant_id AND w.is_default = true) AS available_stock "
                         + "FROM sku k WHERE k.spu_id = ? ORDER BY k.id", id));
         return ApiResponse.ok(spu);
     }
@@ -150,7 +151,38 @@ public class MerchantProductController {
                 req.categoryId(), req.name().trim(), req.subtitle(), req.mainImage(),
                 req.images() == null ? "[]" : json(req.images()), req.description(),
                 req.attrs() == null ? "{}" : json(req.attrs()), req.specDef() == null ? "[]" : json(req.specDef()), id);
+        List<String> disabledSkuCodes = new java.util.ArrayList<>();
         if (req.skus() != null) {
+            if (req.skus().isEmpty()) {
+                throw new BizException(ErrorCode.VALIDATION_ERROR, "至少保留一个 SKU");
+            }
+            java.util.Set<Long> keepIds = new java.util.HashSet<>();
+            for (SkuReq s : req.skus()) {
+                if (s.id() != null) {
+                    keepIds.add(s.id());
+                }
+            }
+            // 规格组变更后，不在本次提交里的旧 SKU 必须停用，否则仍会在前台可售
+            List<Map<String, Object>> oldSkus = db.rows(
+                    "SELECT id, sku_code, status FROM sku WHERE spu_id = ? AND merchant_id = ?", id, merchantId);
+            for (Map<String, Object> old : oldSkus) {
+                long oldId = ((Number) old.get("id")).longValue();
+                if (keepIds.contains(oldId) || !"ENABLE".equals(old.get("status"))) {
+                    continue;
+                }
+                Map<String, Object> inv = db.row(
+                        "SELECT COALESCE(sum(stock), 0) AS stock, COALESCE(sum(locked_stock), 0) AS locked FROM inventory WHERE sku_id = ?",
+                        oldId);
+                long stock = ((Number) inv.get("stock")).longValue();
+                long locked = ((Number) inv.get("locked")).longValue();
+                if (stock > 0 || locked > 0) {
+                    throw new BizException(ErrorCode.CONFLICT,
+                            "规格「" + old.get("skuCode") + "」仍有库存（在库 " + stock + "，锁定 " + locked + "），请先在 ERP 调整或调拨库存后再移除该规格");
+                }
+                db.update("UPDATE sku SET status = 'DISABLE', updated_at = now() WHERE id = ?", oldId);
+                db.update("UPDATE seckill_activity SET status = 'STOPPED', updated_at = now() WHERE sku_id = ? AND status IN ('PENDING','APPROVED')", oldId);
+                disabledSkuCodes.add(String.valueOf(old.get("skuCode")));
+            }
             for (SkuReq s : req.skus()) {
                 if (s.id() != null) {
                     int updated = db.update("UPDATE sku SET sku_code = ?, name = ?, specs = ?::jsonb, price = ?, image_url = ?, warn_stock = ?, updated_at = now() "
@@ -169,16 +201,21 @@ public class MerchantProductController {
             }
             recalcPrice(id);
         }
-        return ApiResponse.ok(db.row("SELECT * FROM spu WHERE id = ?", id));
+        Map<String, Object> result = db.row("SELECT * FROM spu WHERE id = ?", id);
+        if (!disabledSkuCodes.isEmpty()) {
+            result.put("disabledSkuCodes", disabledSkuCodes);
+        }
+        return ApiResponse.ok(result);
     }
 
     @PostMapping("/products/{id}/publish")
     @Audit(module = "product", action = "publish")
     public ApiResponse<Void> publish(@PathVariable Long id) {
         Long merchantId = AuthContext.requireActiveStaff("MERCHANT");
-        Map<String, Object> spu = db.row("SELECT s.id, s.category_id, s.status, m.status AS merchant_status, c.level AS category_level "
+        Map<String, Object> spu = db.row("SELECT s.id, s.category_id, s.status, m.status AS merchant_status, c.level AS category_level, "
+                + "c.status AS category_status, pc.status AS parent_category_status "
                 + "FROM spu s JOIN merchant m ON m.id = s.merchant_id LEFT JOIN category c ON c.id = s.category_id "
-                + "WHERE s.id = ? AND s.merchant_id = ?", id, merchantId);
+                + "LEFT JOIN category pc ON pc.id = c.parent_id WHERE s.id = ? AND s.merchant_id = ?", id, merchantId);
         if (spu == null) {
             throw new BizException(ErrorCode.NOT_FOUND, "商品不存在");
         }
@@ -187,6 +224,10 @@ public class MerchantProductController {
         }
         if (spu.get("categoryLevel") == null || ((Number) spu.get("categoryLevel")).intValue() != 2) {
             throw new BizException(ErrorCode.VALIDATION_ERROR, "商品类目必须为二级类目");
+        }
+        if (!"ENABLE".equals(spu.get("categoryStatus"))
+                || (spu.get("parentCategoryStatus") != null && !"ENABLE".equals(spu.get("parentCategoryStatus")))) {
+            throw new BizException(ErrorCode.VALIDATION_ERROR, "商品所在类目已停用，请更换类目后再上架");
         }
         long validSku = db.count("SELECT count(*) FROM sku WHERE spu_id = ? AND status = 'ENABLE' AND price > 0", id);
         if (validSku == 0) {
@@ -239,6 +280,9 @@ public class MerchantProductController {
             }
         }
         db.update("UPDATE sku SET status = ?, updated_at = now() WHERE id = ?", req.status(), id);
+        if ("DISABLE".equals(req.status())) {
+            db.update("UPDATE seckill_activity SET status = 'STOPPED', updated_at = now() WHERE sku_id = ? AND status IN ('PENDING','APPROVED')", id);
+        }
         recalcPrice(((Number) sku.get("spuId")).longValue());
         return ApiResponse.ok();
     }

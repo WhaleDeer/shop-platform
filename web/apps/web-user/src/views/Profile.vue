@@ -51,18 +51,19 @@
         </div>
         <div class="addr-ops">
           <el-button v-if="!a.isDefault" size="small" @click="setDefault(a)">设为默认</el-button>
+          <el-button size="small" @click="openEditAddress(a)">编辑</el-button>
           <el-button size="small" type="danger" @click="removeAddress(a)">删除</el-button>
         </div>
       </div>
       <el-empty v-if="!addresses.length" description="暂无收货地址" :image-size="60" />
-      <el-button size="small" type="primary" style="margin-top: 8px" @click="addrVisible = true">新增地址</el-button>
+      <el-button size="small" type="primary" style="margin-top: 8px" @click="openNewAddress">新增地址</el-button>
     </div>
 
     <div class="card section">
       <el-button type="danger" plain style="width: 100%" @click="logout">退出登录</el-button>
     </div>
 
-    <AddressFormDialog v-model="addrVisible" @created="loadAddresses" />
+    <AddressFormDialog v-model="addrVisible" :editing="editingAddress" @created="loadAddresses" />
   </div>
 </template>
 
@@ -84,6 +85,17 @@ const addresses = ref<AddressItem[]>([])
 const profileForm = reactive({ nickname: '', avatarUrl: '' })
 const pwdForm = reactive({ oldPassword: '', newPassword: '' })
 const addrVisible = ref(false)
+const editingAddress = ref<AddressItem | null>(null)
+
+function openNewAddress() {
+  editingAddress.value = null
+  addrVisible.value = true
+}
+
+function openEditAddress(a: AddressItem) {
+  editingAddress.value = a
+  addrVisible.value = true
+}
 
 async function loadAddresses() {
   addresses.value = await http.get<AddressItem[]>('/user/addresses')

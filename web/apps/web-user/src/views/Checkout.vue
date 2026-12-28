@@ -8,7 +8,7 @@
           <div class="addr-head">
             <AppIcon name="loc" class="addr-ic" />
             <strong>收货地址</strong>
-            <el-button size="small" @click="addressDialog = true">新增地址</el-button>
+            <el-button size="small" @click="openNewAddress">新增地址</el-button>
           </div>
           <div v-if="addresses.length" class="address-list">
             <div
@@ -22,12 +22,13 @@
                 <strong>{{ a.receiver }}</strong>
                 <span class="muted">{{ a.phone }}</span>
                 <span v-if="a.isDefault" class="tag tag-red">默认</span>
+                <el-button size="small" text type="primary" style="margin-left: auto" @click.stop="openEditAddress(a)">编辑</el-button>
               </div>
               <div class="muted addr-text">{{ a.province }}{{ a.city }}{{ a.district }}{{ a.detail }}</div>
             </div>
           </div>
           <el-empty v-else description="还没有收货地址，添加一个即可下单" :image-size="60">
-            <el-button type="primary" size="small" @click="addressDialog = true">新增收货地址</el-button>
+            <el-button type="primary" size="small" @click="openNewAddress">新增收货地址</el-button>
           </el-empty>
         </section>
 
@@ -102,7 +103,7 @@
       <el-button type="primary" :loading="submitting" @click="submit">提交订单</el-button>
     </div>
 
-    <AddressFormDialog v-model="addressDialog" @created="onAddressCreated" />
+    <AddressFormDialog v-model="addressDialog" :editing="editingAddress" @created="onAddressCreated" />
   </div>
 </template>
 
@@ -172,6 +173,7 @@ const coupons = ref<CouponItem[]>([])
 const selectedAddressId = ref<number | undefined>(undefined)
 const couponSelection = reactive<Record<number, number | undefined>>({})
 const addressDialog = ref(false)
+const editingAddress = ref<AddressItem | null>(null)
 
 const goodsTotal = computed(() => groups.value.reduce((sum, g) => sum + Number(g.itemAmount), 0).toFixed(2))
 const discountTotal = computed(() => (Number(goodsTotal.value) - Number(totalPayable.value)).toFixed(2))
@@ -265,6 +267,16 @@ function skuImage(skuId: number): string | null {
   return cartItems.value.find((item) => item.skuId === skuId)?.skuImage ?? null
 }
 
+function openNewAddress() {
+  editingAddress.value = null
+  addressDialog.value = true
+}
+
+function openEditAddress(a: AddressItem) {
+  editingAddress.value = a
+  addressDialog.value = true
+}
+
 async function loadAddresses(preferId?: number) {
   addresses.value = await http.get<AddressItem[]>('/user/addresses')
   const preferred = preferId ? addresses.value.find((a) => a.id === preferId) : undefined
@@ -290,7 +302,8 @@ async function load() {
       await cart.load(true)
       const all = cart.items
       cartItems.value = all.filter((i) => i.checked && i.spuStatus === 'ON_SALE' && i.skuStatus === 'ENABLE'
-        && i.merchantStatus === 'APPROVED' && i.openStatus === 'OPEN' && i.availableStock >= i.quantity)
+        && i.merchantStatus === 'APPROVED' && i.openStatus === 'OPEN' && i.categoryStatus === 'ENABLE'
+        && (!i.parentCategoryStatus || i.parentCategoryStatus === 'ENABLE') && i.availableStock >= i.quantity)
       if (!cartItems.value.length) {
         ElMessage.warning('没有可结算的商品')
         await router.replace('/cart')
@@ -347,7 +360,11 @@ async function submit() {
       }
     }
     ElMessage.success(`已生成 ${data.orderNos.length} 个订单`)
-    await router.replace({ path: '/orders', query: { status: 'PENDING_PAY' } })
+    if (data.orderNos.length === 1) {
+      await router.replace(`/pay/${data.orderNos[0]}`)
+    } else {
+      await router.replace({ path: '/orders', query: { status: 'PENDING_PAY' } })
+    }
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '下单失败')
   } finally {

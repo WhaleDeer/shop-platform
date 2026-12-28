@@ -125,8 +125,8 @@ class SecurityHardeningTest extends BaseIntegrationTest {
         assertEquals(400, noStock.getStatusCode().value());
         assertEquals("DRAFT", db.row("SELECT status FROM spu WHERE id = ?", spuId).get("status"));
 
-        db.insert("INSERT INTO inventory (warehouse_id, merchant_id, sku_id, stock, locked_stock) VALUES (?, ?, ?, 10, 0)",
-                shop.warehouseId(), shop.merchantId(), skuId);
+        // 新 SKU 创建时已自动在默认仓生成 0 库存行，这里只补库存与流水
+        db.update("UPDATE inventory SET stock = 10 WHERE warehouse_id = ? AND sku_id = ?", shop.warehouseId(), skuId);
         db.insert("INSERT INTO stock_movement (movement_no, merchant_id, warehouse_id, sku_id, type, quantity, before_stock, after_stock, ref_type) "
                 + "VALUES (?, ?, ?, ?, 'OTHER_IN', 10, 0, 10, 'ADJUST')", "SM-PUB-" + skuId, shop.merchantId(), shop.warehouseId(), skuId);
         assertEquals(200, post("/api/merchant/products/" + spuId + "/publish", null, shop.ownerToken()).getStatusCode().value());

@@ -81,7 +81,9 @@ export const STOCK_MOVEMENT_TYPE: Record<string, string> = {
   STOCKTAKE_PROFIT: '盘盈',
   STOCKTAKE_LOSS: '盘亏',
   OTHER_IN: '其他入库',
-  OTHER_OUT: '其他出库'
+  OTHER_OUT: '其他出库',
+  TRANSFER_IN: '调拨入库',
+  TRANSFER_OUT: '调拨出库'
 }
 
 export const WALLET_TXN_TYPE: Record<string, string> = {

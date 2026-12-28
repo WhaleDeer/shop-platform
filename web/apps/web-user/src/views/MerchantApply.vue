@@ -65,6 +65,34 @@
         <div v-if="apply.rejectReason" class="info-row">
           <span class="muted">拒绝原因</span><span class="reject-text">{{ apply.rejectReason }}</span>
         </div>
+        <div v-if="apply.status === 'REJECTED'" style="margin-top: 12px">
+          <el-alert
+            type="info"
+            :closable="false"
+            show-icon
+            title="请根据拒绝原因修改资料后重新提交审核"
+            style="margin-bottom: 12px"
+          />
+          <el-form :model="form" label-position="top">
+            <el-form-item label="店铺名称" required>
+              <el-input v-model="form.shopName" maxlength="30" show-word-limit placeholder="将展示在商品与订单中" />
+            </el-form-item>
+            <div class="form-grid">
+              <el-form-item label="联系人" required>
+                <el-input v-model="form.contactName" maxlength="20" placeholder="负责人姓名" />
+              </el-form-item>
+              <el-form-item label="联系电话" required>
+                <el-input v-model="form.contactPhone" maxlength="20" placeholder="手机号或座机" />
+              </el-form-item>
+            </div>
+            <el-form-item label="营业执照">
+              <ImageUploader v-model="form.businessLicenseUrl" trigger-text="上传执照" tip="选填，支持 jpg / png / webp，单张不超过 5MB" />
+            </el-form-item>
+            <el-form-item label="店铺简介">
+              <el-input v-model="form.description" type="textarea" :rows="3" placeholder="介绍一下你的店铺与主营品类" />
+            </el-form-item>
+          </el-form>
+        </div>
         <div v-if="apply.businessLicenseUrl" class="info-block">
           <div class="muted">营业执照</div>
           <el-image
@@ -163,6 +191,13 @@ async function load() {
   loading.value = true
   try {
     apply.value = await http.get<MerchantApply | null>('/user/merchant-applies/mine')
+    if (apply.value && apply.value.status === 'REJECTED') {
+      form.shopName = apply.value.shopName
+      form.contactName = apply.value.contactName
+      form.contactPhone = apply.value.contactPhone
+      form.businessLicenseUrl = apply.value.businessLicenseUrl ?? ''
+      form.description = apply.value.description ?? ''
+    }
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '加载失败')
   } finally {
@@ -207,9 +242,26 @@ async function retry() {
   if (retrying.value) {
     return
   }
+  const shopName = form.shopName.trim()
+  const contactName = form.contactName.trim()
+  const contactPhone = form.contactPhone.trim()
+  if (!shopName || !contactName || !contactPhone) {
+    ElMessage.warning('请填写店铺名称、联系人和联系电话')
+    return
+  }
+  if (!/^[0-9+\-]{6,20}$/.test(contactPhone)) {
+    ElMessage.warning('请输入正确的联系电话')
+    return
+  }
   retrying.value = true
   try {
-    apply.value = await http.post<MerchantApply>('/user/merchant-applies/retry')
+    apply.value = await http.post<MerchantApply>('/user/merchant-applies/retry', {
+      shopName,
+      contactName,
+      contactPhone,
+      businessLicenseUrl: form.businessLicenseUrl || undefined,
+      description: form.description.trim() || undefined
+    })
     ElMessage.success('已重新提交审核')
     await auth.fetchProfile(true)
   } catch (e) {

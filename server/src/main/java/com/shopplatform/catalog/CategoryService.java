@@ -50,9 +50,19 @@ public class CategoryService {
     }
 
     public void validateCategoryForProduct(Long categoryId) {
-        Map<String, Object> cat = db.row("SELECT id, level, status FROM category WHERE id = ?", categoryId);
+        Map<String, Object> cat = db.row("SELECT id, level, status, parent_id FROM category WHERE id = ?", categoryId);
         if (cat == null || ((Number) cat.get("level")).intValue() != 2) {
             throw new BizException(ErrorCode.VALIDATION_ERROR, "请选择二级类目");
+        }
+        if (!"ENABLE".equals(cat.get("status"))) {
+            throw new BizException(ErrorCode.VALIDATION_ERROR, "所选类目已停用，请更换类目");
+        }
+        Object parentId = cat.get("parentId");
+        if (parentId != null) {
+            Map<String, Object> parent = db.row("SELECT status FROM category WHERE id = ?", parentId);
+            if (parent != null && !"ENABLE".equals(parent.get("status"))) {
+                throw new BizException(ErrorCode.VALIDATION_ERROR, "所选类目的上级类目已停用，请更换类目");
+            }
         }
     }
 }

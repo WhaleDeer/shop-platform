@@ -36,7 +36,7 @@
               <div class="ci-info">
                 <router-link :to="`/product/${item.spuId}`" class="ci-name">{{ item.spuName }}</router-link>
                 <div class="ci-spec">{{ item.skuName }} · {{ item.shopName }}</div>
-                <div v-if="!saleable(item)" class="ci-invalid">商品已下架或库存不足</div>
+                <div v-if="!saleable(item)" class="ci-invalid">商品已下架、类目停用或库存不足</div>
                 <div class="ci-mprice">{{ formatMoney(item.price) }}</div>
               </div>
               <div class="ci-price">{{ formatMoney(item.price) }}</div>
@@ -96,7 +96,8 @@ const loading = ref(false)
 
 function saleable(item: CartItem) {
   return item.spuStatus === 'ON_SALE' && item.skuStatus === 'ENABLE' && item.merchantStatus === 'APPROVED'
-    && item.openStatus === 'OPEN' && item.availableStock >= item.quantity
+    && item.openStatus === 'OPEN' && item.categoryStatus === 'ENABLE'
+    && (!item.parentCategoryStatus || item.parentCategoryStatus === 'ENABLE') && item.availableStock >= item.quantity
 }
 
 const groups = computed(() => {

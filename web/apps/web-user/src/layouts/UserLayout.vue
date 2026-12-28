@@ -3,7 +3,7 @@
     <header class="desktop-header">
       <div class="util-bar">
         <div class="wrap">
-          <div>鲸鹿商城 · 品质好物</div>
+          <div>{{ siteName }} · 品质好物</div>
           <div class="util-links">
             <template v-if="auth.isLogin">
               <span>你好，{{ auth.profile?.nickname || auth.profile?.loginName }}</span>
@@ -59,7 +59,7 @@
     </header>
 
     <header class="mobile-header">
-      <router-link to="/" class="m-logo">鲸鹿商城</router-link>
+      <router-link to="/" class="m-logo">{{ siteName }}</router-link>
       <router-link to="/search" class="m-search"><AppIcon name="search" />搜索商品 / 品牌</router-link>
       <router-link to="/cart" class="m-ic-btn">
         <AppIcon name="cart" />
@@ -95,6 +95,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useCartStore } from '@/stores/cart'
 import AppIcon from '@/components/AppIcon.vue'
+import { siteName } from '@/utils/brand'
 
 const route = useRoute()
 const router = useRouter()

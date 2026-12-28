@@ -234,6 +234,9 @@
         </template>
       </el-dialog>
     </template>
+    <el-empty v-else-if="!loading && loadError" description="商品不存在或已下架">
+      <el-button type="primary" @click="router.push('/')">返回首页</el-button>
+    </el-empty>
   </div>
 </template>
 
@@ -298,6 +301,7 @@ const auth = useAuthStore()
 const cart = useCartStore()
 const detail = ref<ProductDetail | null>(null)
 const loading = ref(false)
+const loadError = ref(false)
 const selectedSkuId = ref<number | undefined>(undefined)
 const quantity = ref(1)
 const reviews = ref<ReviewItem[]>([])
@@ -403,8 +407,11 @@ async function loadDetail() {
     } else if (data.skus.length) {
       selectedSkuId.value = data.skus[0].id
     }
+    loadError.value = false
     await loadReviews(1)
   } catch (e) {
+    loadError.value = true
+    detail.value = null
     ElMessage.error(e instanceof ApiError ? e.message : '加载失败')
   } finally {
     loading.value = false

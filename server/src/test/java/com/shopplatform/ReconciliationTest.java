@@ -113,7 +113,12 @@ class ReconciliationTest extends BaseIntegrationTest {
         // 结算（gross 200, commission 10-5=5（退款冲回佣金）, refund 100, net 95）→ 确认 → 打款；商家提现申请 10
         String admin = adminToken();
         String today = LocalDate.now().toString();
-        assertEquals(200, post("/api/admin/finance/settlements/run?date=" + today, null, admin).getStatusCode().value());
+        // 结算补跑只支持已结束的自然日：今天/未来日期应被拒绝
+        assertEquals(400, post("/api/admin/finance/settlements/run?date=" + today, null, admin).getStatusCode().value());
+        // 将账本入账时间回拨到昨天后按昨天补跑
+        db.update("UPDATE merchant_ledger SET created_at = now() - interval '1 day' WHERE merchant_id = ?", shop.merchantId());
+        String yesterday = LocalDate.now().minusDays(1).toString();
+        assertEquals(200, post("/api/admin/finance/settlements/run?date=" + yesterday, null, admin).getStatusCode().value());
         Map<String, Object> settlement = db.row("SELECT * FROM settlement WHERE merchant_id = ?", shop.merchantId());
         assertEquals(0, new BigDecimal("95.00").compareTo((BigDecimal) settlement.get("netAmount")));
         assertEquals(0, new BigDecimal("5.00").compareTo((BigDecimal) settlement.get("commissionAmount")));

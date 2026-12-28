@@ -52,7 +52,9 @@ public class ShipmentController {
                         + "WHERE o.merchant_id = ? AND o.status = 'PAID' ORDER BY o.pay_time ASC, o.id LIMIT ? OFFSET ?",
                 merchantId, ps, (long) (p - 1) * ps);
         for (Map<String, Object> order : list) {
-            order.put("items", db.rows("SELECT * FROM trade_order_item WHERE order_id = ? ORDER BY id", order.get("id")));
+            order.put("items", db.rows(
+                    "SELECT * FROM trade_order_item WHERE order_id = ? AND COALESCE(refunded_amount, 0) < pay_amount ORDER BY id",
+                    order.get("id")));
         }
         return ApiResponse.ok(PageResult.of(list, total, p, ps));
     }
@@ -94,6 +96,9 @@ public class ShipmentController {
             throw new BizException(ErrorCode.VALIDATION_ERROR, "物流公司无效");
         }
         long orderId = ((Number) order.get("id")).longValue();
+        if (db.count("SELECT count(*) FROM after_sale WHERE order_id = ? AND status = 'APPLYING'", orderId) > 0) {
+            throw new BizException(ErrorCode.CONFLICT, "该订单有待处理的售后申请，请先处理售后后再发货");
+        }
         long warehouseId = ((Number) order.get("warehouseId")).longValue();
         List<Map<String, Object>> items = db.rows(
                 "SELECT sku_id, quantity FROM trade_order_item WHERE order_id = ? AND COALESCE(refunded_amount, 0) < pay_amount ORDER BY sku_id",

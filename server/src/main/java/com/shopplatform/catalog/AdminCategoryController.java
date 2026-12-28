@@ -71,7 +71,10 @@ public class AdminCategoryController {
             throw new BizException(ErrorCode.NOT_FOUND, "类目不存在");
         }
         String status = req.status() != null && !req.status().isBlank() ? req.status() : "ENABLE";
-        db.update("UPDATE category SET name = ?, sort = ?, icon_url = ?, status = ?, updated_at = now() WHERE id = ?",
+        if (!"ENABLE".equals(status) && !"DISABLE".equals(status)) {
+            throw new BizException(ErrorCode.VALIDATION_ERROR, "状态无效");
+        }
+        db.update("UPDATE category SET name = ?, sort = ?, icon_url = COALESCE(?, icon_url), status = ?, updated_at = now() WHERE id = ?",
                 req.name().trim(), req.sort() == null ? 0 : req.sort(), req.iconUrl(), status, id);
         return ApiResponse.ok(db.row("SELECT id, parent_id, name, level, sort, icon_url, status FROM category WHERE id = ?", id));
     }

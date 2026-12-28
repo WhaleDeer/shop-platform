@@ -7,7 +7,7 @@
       </div>
       <el-card class="auth-card" shadow="never">
         <template #header>
-          <div class="auth-title">注册鲸鹿商城</div>
+          <div class="auth-title">注册{{ siteName }}</div>
         </template>
         <el-form :model="form" label-position="top">
           <el-form-item label="手机号">
@@ -44,6 +44,7 @@ import { ElMessage } from 'element-plus'
 import { ApiError } from '@shop/shared'
 import { http } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
+import { siteName } from '@/utils/brand'
 
 const route = useRoute()
 const router = useRouter()

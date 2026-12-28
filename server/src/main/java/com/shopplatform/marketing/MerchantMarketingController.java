@@ -55,6 +55,9 @@ public class MerchantMarketingController {
         if (!req.endTime().isAfter(req.startTime())) {
             throw new BizException(ErrorCode.VALIDATION_ERROR, "结束时间必须晚于开始时间");
         }
+        if (!req.endTime().isAfter(OffsetDateTime.now())) {
+            throw new BizException(ErrorCode.VALIDATION_ERROR, "结束时间必须晚于当前时间");
+        }
         BigDecimal threshold = req.thresholdAmount() == null ? BigDecimal.ZERO : req.thresholdAmount();
         if (threshold.compareTo(BigDecimal.ZERO) < 0) {
             throw new BizException(ErrorCode.VALIDATION_ERROR, "门槛金额不能为负");
@@ -108,9 +111,9 @@ public class MerchantMarketingController {
     @Audit(module = "marketing", action = "stop-coupon")
     public ApiResponse<Void> stopCoupon(@PathVariable Long id) {
         Long merchantId = AuthContext.requireActiveStaff("MERCHANT");
-        int updated = db.update("UPDATE coupon SET status = 'STOPPED', updated_at = now() WHERE id = ? AND merchant_id = ?", id, merchantId);
+        int updated = db.update("UPDATE coupon SET status = 'STOPPED', updated_at = now() WHERE id = ? AND merchant_id = ? AND status = 'ACTIVE'", id, merchantId);
         if (updated == 0) {
-            throw new BizException(ErrorCode.NOT_FOUND, "优惠券不存在");
+            throw new BizException(ErrorCode.NOT_FOUND, "优惠券不存在或已停止");
         }
         return ApiResponse.ok();
     }
@@ -168,12 +171,16 @@ public class MerchantMarketingController {
         if (merchant == null || !"APPROVED".equals(merchant.get("status"))) {
             throw new BizException(ErrorCode.MERCHANT_STATUS_INVALID, "商家当前状态不能创建秒杀活动");
         }
-        Map<String, Object> sku = db.row("SELECT k.id, k.spu_id, k.price, k.status FROM sku k WHERE k.id = ? AND k.merchant_id = ?", req.skuId(), merchantId);
+        Map<String, Object> sku = db.row("SELECT k.id, k.spu_id, k.price, k.status, s.status AS spu_status "
+                + "FROM sku k JOIN spu s ON s.id = k.spu_id WHERE k.id = ? AND k.merchant_id = ?", req.skuId(), merchantId);
         if (sku == null || !((Number) sku.get("spuId")).equals(req.spuId())) {
             throw new BizException(ErrorCode.NOT_FOUND, "SKU 不存在或不属于本店商品");
         }
         if (!"ENABLE".equals(sku.get("status"))) {
             throw new BizException(ErrorCode.VALIDATION_ERROR, "SKU 已停用");
+        }
+        if (!"ON_SALE".equals(sku.get("spuStatus"))) {
+            throw new BizException(ErrorCode.VALIDATION_ERROR, "仅在售商品可以创建秒杀活动");
         }
         BigDecimal original = (BigDecimal) sku.get("price");
         if (req.seckillPrice().compareTo(original) >= 0) {
@@ -181,6 +188,9 @@ public class MerchantMarketingController {
         }
         if (!req.endTime().isAfter(req.startTime())) {
             throw new BizException(ErrorCode.VALIDATION_ERROR, "结束时间必须晚于开始时间");
+        }
+        if (!req.endTime().isAfter(OffsetDateTime.now())) {
+            throw new BizException(ErrorCode.VALIDATION_ERROR, "结束时间必须晚于当前时间");
         }
         Map<String, Object> warehouse = db.row("SELECT id FROM warehouse WHERE merchant_id = ? AND is_default = true LIMIT 1", merchantId);
         if (warehouse == null) {

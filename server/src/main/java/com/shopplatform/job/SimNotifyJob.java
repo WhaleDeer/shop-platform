@@ -33,18 +33,19 @@ public class SimNotifyJob {
 
     @Scheduled(fixedDelay = 2000, zone = "Asia/Shanghai")
     public void run() {
-        if (!jobLock.tryLock("job:sim-notify", 50)) {
+        String lockToken = jobLock.tryLock("job:sim-notify", 300);
+        if (lockToken == null) {
             return;
         }
         try {
             List<Map<String, Object>> list = db.rows(
                     "SELECT n.*, t.channel FROM sim_channel_notify n JOIN sim_channel_trade t ON t.id = n.trade_id "
-                            + "WHERE n.status = 'PENDING' AND n.next_retry_at <= now() ORDER BY n.id LIMIT 50");
+                            + "WHERE n.status = 'PENDING' AND n.next_retry_at <= now() ORDER BY n.id LIMIT 20");
             for (Map<String, Object> n : list) {
                 deliver(n);
             }
         } finally {
-            jobLock.unlock("job:sim-notify");
+            jobLock.unlock("job:sim-notify", lockToken);
         }
     }
 

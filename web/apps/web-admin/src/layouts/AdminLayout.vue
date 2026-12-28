@@ -2,7 +2,7 @@
   <el-container class="layout" :style="themeVars">
     <el-aside width="216px" class="aside">
       <div class="brand-block">
-        <div class="brand">鲸鹿商城</div>
+        <div class="brand">{{ siteName }}</div>
         <div class="portal-badge">{{ portal.badge }}</div>
         <div class="role-line">{{ roleText }}</div>
       </div>
@@ -39,6 +39,14 @@
           title="店铺已被平台冻结，商品、营销与店铺设置已停用，仅可处理订单、售后与财务"
           style="margin-bottom: 12px"
         />
+        <el-alert
+          v-else-if="auth.role === 'ERP' && auth.merchantFrozen"
+          type="warning"
+          :closable="false"
+          show-icon
+          title="店铺已被平台冻结：新建采购、库存调整、盘点与仓库设置已停用；采购审批、收货、发货与财务仍可继续"
+          style="margin-bottom: 12px"
+        />
         <router-view />
       </el-main>
     </el-container>
@@ -49,6 +57,7 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { siteName } from '@/utils/brand'
 
 const route = useRoute()
 const router = useRouter()

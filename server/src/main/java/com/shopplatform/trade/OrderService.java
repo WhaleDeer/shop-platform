@@ -62,14 +62,20 @@ public class OrderService {
     private Map<String, Object> loadSaleableSku(long skuId) {
         Map<String, Object> sku = db.row(
                 "SELECT k.id AS sku_id, k.spu_id, k.name AS sku_name, k.specs, k.price, k.status AS sku_status, k.image_url, k.merchant_id, "
-                        + "s.name AS spu_name, s.status AS spu_status, m.shop_name, m.status AS merchant_status, m.open_status "
-                        + "FROM sku k JOIN spu s ON s.id = k.spu_id JOIN merchant m ON m.id = k.merchant_id WHERE k.id = ?", skuId);
+                        + "s.name AS spu_name, s.status AS spu_status, m.shop_name, m.status AS merchant_status, m.open_status, "
+                        + "c.status AS category_status, pc.status AS parent_category_status "
+                        + "FROM sku k JOIN spu s ON s.id = k.spu_id JOIN category c ON c.id = s.category_id "
+                        + "LEFT JOIN category pc ON pc.id = c.parent_id JOIN merchant m ON m.id = k.merchant_id WHERE k.id = ?", skuId);
         if (sku == null) {
             throw new BizException(ErrorCode.NOT_FOUND, "SKU 不存在");
         }
         if (!"ENABLE".equals(sku.get("skuStatus")) || !"ON_SALE".equals(sku.get("spuStatus"))
                 || !"APPROVED".equals(sku.get("merchantStatus")) || !"OPEN".equals(sku.get("openStatus"))) {
             throw new BizException(ErrorCode.CONFLICT, "商品已下架或店铺暂停营业：" + sku.get("spuName"));
+        }
+        if (!"ENABLE".equals(sku.get("categoryStatus"))
+                || (sku.get("parentCategoryStatus") != null && !"ENABLE".equals(sku.get("parentCategoryStatus")))) {
+            throw new BizException(ErrorCode.CONFLICT, "商品所属类目已停用：" + sku.get("spuName"));
         }
         if (MoneyUtils.nz((BigDecimal) sku.get("price")).compareTo(BigDecimal.ZERO) <= 0) {
             throw new BizException(ErrorCode.VALIDATION_ERROR, "商品价格异常，请联系商家");
@@ -157,7 +163,10 @@ public class OrderService {
                 m.put("price", line.unitPrice());
                 m.put("quantity", line.quantity());
                 m.put("itemAmount", line.itemAmount());
-                long available = db.count("SELECT COALESCE(sum(stock - locked_stock), 0) FROM inventory WHERE sku_id = ?", line.skuId());
+                long available = db.count(
+                        "SELECT COALESCE(sum(i.stock - i.locked_stock), 0) FROM inventory i JOIN warehouse w ON w.id = i.warehouse_id "
+                                + "WHERE i.sku_id = ? AND w.merchant_id = ? AND w.is_default = true",
+                        line.skuId(), ((Number) line.sku().get("merchantId")).longValue());
                 m.put("availableStock", available);
                 itemList.add(m);
             }
@@ -440,7 +449,9 @@ public class OrderService {
         }
         long bought = db.count(
                 "SELECT COALESCE(sum(oi.quantity), 0) FROM trade_order_item oi JOIN trade_order o ON o.id = oi.order_id "
-                        + "WHERE oi.seckill_activity_id = ? AND o.user_id = ? AND o.status <> 'CANCELLED'", req.activityId(), userId);
+                        + "WHERE oi.seckill_activity_id = ? AND o.user_id = ? "
+                        + "AND o.status NOT IN ('CANCELLED','REFUNDED') AND oi.refunded_amount < oi.pay_amount",
+                req.activityId(), userId);
         int limit = ((Number) act.get("perUserLimit")).intValue();
         if (bought + qty > limit) {
             throw new BizException(ErrorCode.SECKILL_LIMIT);
@@ -717,6 +728,10 @@ public class OrderService {
             if (canAfterSale) {
                 anyItemEligible = true;
             }
+        }
+        Object createdAt = order.get("createdAt");
+        if (createdAt instanceof java.time.OffsetDateTime created) {
+            order.put("payExpireAt", created.plusMinutes(config.getInt("order_timeout_minutes", 30)));
         }
         order.put("canCancel", "PENDING_PAY".equals(status));
         order.put("canPay", "PENDING_PAY".equals(status));

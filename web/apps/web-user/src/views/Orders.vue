@@ -30,7 +30,7 @@
         </div>
         <div class="order-actions">
           <el-button v-if="o.status === 'PENDING_PAY'" size="small" @click="cancel(o)">取消订单</el-button>
-          <el-button v-if="o.status === 'PENDING_PAY'" size="small" type="primary" @click="router.push(`/orders/${o.orderNo}`)">
+          <el-button v-if="o.status === 'PENDING_PAY'" size="small" type="primary" @click="router.push(`/pay/${o.orderNo}`)">
             去支付
           </el-button>
           <el-button size="small" @click="router.push(`/orders/${o.orderNo}`)">查看订单</el-button>

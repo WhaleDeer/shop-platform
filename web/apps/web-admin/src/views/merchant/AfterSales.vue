@@ -30,7 +30,8 @@
             <el-button size="small" type="success" @click="approve(row)">同意</el-button>
             <el-button size="small" type="danger" @click="reject(row)">拒绝</el-button>
           </template>
-          <el-button v-if="row.status === 'RETURNING'" size="small" type="primary" @click="confirmReceived(row)">确认收货</el-button>
+          <el-button v-if="row.status === 'RETURNING' && row.returnTrackingNo" size="small" type="primary" @click="confirmReceived(row)">确认收货</el-button>
+          <el-tag v-else-if="row.status === 'RETURNING'" size="small" type="info">等待买家寄回</el-tag>
         </template>
       </el-table-column>
     </el-table>

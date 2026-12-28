@@ -74,6 +74,7 @@
           <el-button v-if="detail.status === 'SUBMITTED' && isFinance" size="small" type="success" @click="action('approve')">审批</el-button>
           <el-button v-if="(detail.status === 'DRAFT' || detail.status === 'SUBMITTED') && isPurchaser" size="small" type="danger" @click="action('cancel')">取消</el-button>
           <el-button v-if="(detail.status === 'APPROVED' || detail.status === 'PARTIAL_RECEIVED') && isWarehouse" size="small" type="primary" @click="openReceive">收货</el-button>
+          <el-button v-if="(detail.status === 'APPROVED' || detail.status === 'PARTIAL_RECEIVED') && (isPurchaser || isFinance)" size="small" type="danger" @click="action('close')">关闭剩余</el-button>
         </div>
         <el-table :data="detail.items" border>
           <el-table-column prop="skuName" label="SKU" min-width="140" />
@@ -243,16 +244,17 @@ async function openDetail(row: PurchaseRow) {
 
 async function action(name: string) {
   if (!detail.value) return
-  if (name === 'approve' || name === 'cancel') {
+  const actionLabel: Record<string, string> = { approve: '审批通过', cancel: '取消采购单', close: '关闭剩余未收部分（已收部分保留）' }
+  if (name === 'approve' || name === 'cancel' || name === 'close') {
     try {
-      await ElMessageBox.confirm(`确认执行「${name}」？`, '提示', { type: 'warning' })
+      await ElMessageBox.confirm(`确认${actionLabel[name] ?? '执行操作'}？`, '提示', { type: 'warning' })
     } catch {
       return
     }
   }
   try {
     detail.value = await http.post<PurchaseRow>(`/erp/purchase-orders/${detail.value.id}/${name}`)
-    ElMessage.success('操作成功')
+    ElMessage.success(name === 'close' ? '已关闭剩余未收部分' : '操作成功')
     await load()
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '操作失败')

@@ -22,13 +22,14 @@ public class SettlementJob {
 
     @Scheduled(cron = "0 0 2 * * *", zone = "Asia/Shanghai")
     public void run() {
-        if (!jobLock.tryLock("job:settlement", 50)) {
+        String lockToken = jobLock.tryLock("job:settlement", 300);
+        if (lockToken == null) {
             return;
         }
         try {
             settlementService.runForDate(LocalDate.now(ZONE).minusDays(1));
         } finally {
-            jobLock.unlock("job:settlement");
+            jobLock.unlock("job:settlement", lockToken);
         }
     }
 }

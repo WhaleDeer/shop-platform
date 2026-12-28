@@ -26,6 +26,7 @@ public class CatalogController {
     private static final String VISIBLE_JOIN = " FROM spu s JOIN merchant m ON m.id = s.merchant_id "
             + "JOIN category c ON c.id = s.category_id "
             + "WHERE s.status = 'ON_SALE' AND m.status = 'APPROVED' AND m.open_status = 'OPEN' "
+            + "AND c.status = 'ENABLE' AND EXISTS (SELECT 1 FROM category pc WHERE pc.id = c.parent_id AND pc.status = 'ENABLE') "
             + "AND EXISTS (SELECT 1 FROM sku ek WHERE ek.spu_id = s.id AND ek.status = 'ENABLE') ";
 
     private final Db db;
@@ -58,8 +59,11 @@ public class CatalogController {
             params.add(kw);
         }
         if (categoryId != null) {
-            Map<String, Object> cat = db.row("SELECT id, level FROM category WHERE id = ?", categoryId);
-            if (cat == null) {
+            Map<String, Object> cat = db.row(
+                    "SELECT c.id, c.level, c.status, p.status AS parent_status FROM category c LEFT JOIN category p ON p.id = c.parent_id WHERE c.id = ?",
+                    categoryId);
+            if (cat == null || !"ENABLE".equals(cat.get("status"))
+                    || (cat.get("parentStatus") != null && !"ENABLE".equals(cat.get("parentStatus")))) {
                 return ApiResponse.ok(PageResult.of(List.of(), 0, page, pageSize));
             }
             if (((Number) cat.get("level")).intValue() == 1) {
@@ -127,6 +131,7 @@ public class CatalogController {
         Map<String, Object> seckill = db.row(
                 "SELECT id, sku_id, seckill_price, seckill_stock, sold_count, per_user_limit, start_time, end_time, status "
                         + "FROM seckill_activity WHERE spu_id = ? AND status = 'APPROVED' AND now() BETWEEN start_time AND end_time "
+                        + "AND EXISTS (SELECT 1 FROM sku ks WHERE ks.id = seckill_activity.sku_id AND ks.status = 'ENABLE') "
                         + "ORDER BY id DESC LIMIT 1", id);
         spu.put("seckill", seckill);
 

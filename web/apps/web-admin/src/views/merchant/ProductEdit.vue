@@ -304,9 +304,11 @@ function applyDetail(data: SpuItem) {
     imageUrl: s.imageUrl ?? '',
     availableStock: s.availableStock
   }))
+  // 只加载启用中的 SKU 参与规格组合；被停用/移除的规格不再回填到表单，重新添加同名规格会生成新 SKU
+  const enabledRows = rows.filter((r) => r.status === 'ENABLE')
   syncingFromLoad = true
-  skus.value = rows
-  specGroups.value = normalizeSpecGroups(data.specDef, rows)
+  skus.value = enabledRows
+  specGroups.value = normalizeSpecGroups(enabledRows.length ? null : data.specDef, enabledRows)
   syncingFromLoad = false
 }
 
@@ -388,8 +390,9 @@ async function save(): Promise<boolean> {
   try {
     const payload = buildPayload()
     if (form.id) {
-      await http.put(`/merchant/products/${form.id}`, payload)
-      ElMessage.success('已保存')
+      const saved = await http.put<SpuItem & { disabledSkuCodes?: string[] }>(`/merchant/products/${form.id}`, payload)
+      const disabled = saved?.disabledSkuCodes ?? []
+      ElMessage.success(disabled.length ? `已保存，${disabled.length} 个被移除规格的 SKU 已停用（${disabled.join('、')}）` : '已保存')
       await loadDetail(form.id)
     } else {
       const created = await http.post<SpuItem>('/merchant/products', payload)

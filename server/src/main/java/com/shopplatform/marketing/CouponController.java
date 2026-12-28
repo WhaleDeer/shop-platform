@@ -84,7 +84,9 @@ public class CouponController {
                 "SELECT a.id, a.merchant_id, a.spu_id, a.sku_id, a.seckill_price, a.seckill_stock, a.sold_count, a.per_user_limit, "
                         + "a.start_time, a.end_time, s.name AS spu_name, s.subtitle, s.main_image, k.name AS sku_name, k.price AS original_price, m.shop_name "
                         + "FROM seckill_activity a JOIN spu s ON s.id = a.spu_id JOIN sku k ON k.id = a.sku_id JOIN merchant m ON m.id = a.merchant_id "
-                        + "WHERE a.status = 'APPROVED' AND s.status = 'ON_SALE' AND m.status = 'APPROVED' AND m.open_status = 'OPEN' "
+                        + "JOIN category c ON c.id = s.category_id "
+                        + "WHERE a.status = 'APPROVED' AND s.status = 'ON_SALE' AND k.status = 'ENABLE' AND m.status = 'APPROVED' AND m.open_status = 'OPEN' "
+                        + "AND c.status = 'ENABLE' AND EXISTS (SELECT 1 FROM category pc WHERE pc.id = c.parent_id AND pc.status = 'ENABLE') "
                         + "AND now() BETWEEN a.start_time AND a.end_time AND a.sold_count < a.seckill_stock ORDER BY a.end_time ASC"));
     }
 
@@ -93,7 +95,11 @@ public class CouponController {
         Map<String, Object> row = db.row(
                 "SELECT a.id, a.merchant_id, a.spu_id, a.sku_id, a.seckill_price, a.seckill_stock, a.sold_count, a.per_user_limit, "
                         + "a.start_time, a.end_time, s.name AS spu_name, s.main_image, k.name AS sku_name, k.price AS original_price, m.shop_name "
-                        + "FROM seckill_activity a JOIN spu s ON s.id = a.spu_id JOIN sku k ON k.id = a.sku_id JOIN merchant m ON m.id = a.merchant_id WHERE a.id = ?", id);
+                        + "FROM seckill_activity a JOIN spu s ON s.id = a.spu_id JOIN sku k ON k.id = a.sku_id JOIN merchant m ON m.id = a.merchant_id "
+                        + "JOIN category c ON c.id = s.category_id WHERE a.id = ? AND a.status = 'APPROVED' AND s.status = 'ON_SALE' "
+                        + "AND k.status = 'ENABLE' AND m.status = 'APPROVED' AND m.open_status = 'OPEN' AND c.status = 'ENABLE' "
+                        + "AND EXISTS (SELECT 1 FROM category pc WHERE pc.id = c.parent_id AND pc.status = 'ENABLE') "
+                        + "AND now() BETWEEN a.start_time AND a.end_time", id);
         if (row == null) {
             throw new BizException(ErrorCode.NOT_FOUND, "秒杀活动不存在");
         }

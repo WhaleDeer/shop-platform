@@ -1,7 +1,7 @@
 <template>
   <div class="page-card">
     <div class="toolbar">
-      <el-date-picker v-model="runDate" type="date" value-format="YYYY-MM-DD" placeholder="对账日期（默认今天）" />
+      <el-date-picker v-model="runDate" type="date" value-format="YYYY-MM-DD" placeholder="对账批次日期（默认今天，全量核对当前数据）" />
       <el-button type="primary" @click="runReconciliation">手动重跑对账</el-button>
     </div>
     <el-table :data="list" v-loading="loading" border>

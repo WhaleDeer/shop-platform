@@ -80,7 +80,8 @@
 
       <div class="as-actions">
         <el-button v-if="detail.status === 'APPLYING'" :loading="cancelBusy" :disabled="cancelBusy" @click="cancel">撤销申请</el-button>
-        <el-button v-if="detail.status === 'RETURNING'" type="primary" @click="openShip">填写退货物流</el-button>
+        <el-button v-if="detail.status === 'RETURNING'" type="primary" @click="openShip">{{ detail.returnTrackingNo ? '修改退货物流' : '填写退货物流' }}</el-button>
+        <el-button v-if="detail.status === 'REJECTED' || detail.status === 'CANCELLED'" type="primary" @click="router.push(`/orders/${detail.orderNo}`)">重新申请售后</el-button>
         <el-button @click="router.push(`/orders/${detail.orderNo}`)">查看订单</el-button>
       </div>
 
@@ -159,7 +160,7 @@ const statusTitle = computed(() => {
     case 'APPLYING':
       return '等待商家处理'
     case 'RETURNING':
-      return '请寄回退货商品'
+      return detail.value?.returnTrackingNo ? '商品已寄回，等待商家确认收货' : '请寄回退货商品'
     case 'REFUNDED':
       return '退款已完成'
     case 'REJECTED':

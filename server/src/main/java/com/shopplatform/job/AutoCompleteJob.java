@@ -26,7 +26,8 @@ public class AutoCompleteJob {
 
     @Scheduled(fixedDelay = 300000, zone = "Asia/Shanghai")
     public void run() {
-        if (!jobLock.tryLock("job:auto-complete", 50)) {
+        String lockToken = jobLock.tryLock("job:auto-complete", 300);
+        if (lockToken == null) {
             return;
         }
         try {
@@ -41,7 +42,7 @@ public class AutoCompleteJob {
                 }
             }
         } finally {
-            jobLock.unlock("job:auto-complete");
+            jobLock.unlock("job:auto-complete", lockToken);
         }
     }
 }

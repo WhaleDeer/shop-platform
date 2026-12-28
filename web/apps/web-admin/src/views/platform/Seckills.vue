@@ -36,6 +36,7 @@
             <el-button size="small" type="success" @click="approve(row)">通过</el-button>
             <el-button size="small" type="danger" @click="reject(row)">拒绝</el-button>
           </template>
+          <el-button v-else-if="row.status === 'APPROVED'" size="small" type="danger" @click="stop(row)">停止活动</el-button>
           <span v-else-if="row.rejectReason">{{ row.rejectReason }}</span>
         </template>
       </el-table-column>
@@ -113,6 +114,21 @@ async function reject(row: SeckillRow) {
   try {
     await http.post(`/admin/seckills/${row.id}/review`, { approve: false, rejectReason: reason })
     ElMessage.success('已拒绝')
+    await load()
+  } catch (e) {
+    ElMessage.error(e instanceof ApiError ? e.message : '操作失败')
+  }
+}
+
+async function stop(row: SeckillRow) {
+  try {
+    await ElMessageBox.confirm(`确认停止「${row.spuName}」的秒杀活动？停止后用户端立即下架`, '提示', { type: 'warning' })
+  } catch {
+    return
+  }
+  try {
+    await http.post(`/admin/seckills/${row.id}/stop`)
+    ElMessage.success('已停止')
     await load()
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '操作失败')

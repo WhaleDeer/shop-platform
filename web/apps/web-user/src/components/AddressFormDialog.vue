@@ -1,7 +1,7 @@
 <template>
   <el-dialog
     :model-value="modelValue"
-    title="新增收货地址"
+    :title="editing ? '编辑收货地址' : '新增收货地址'"
     width="92%"
     style="max-width: 460px"
     @update:model-value="emit('update:modelValue', $event)"
@@ -40,7 +40,7 @@ import { ElMessage } from 'element-plus'
 import { ApiError, type AddressItem } from '@shop/shared'
 import { http } from '@/api/http'
 
-const props = defineProps<{ modelValue: boolean }>()
+const props = defineProps<{ modelValue: boolean; editing?: AddressItem | null }>()
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
   (e: 'created', value: AddressItem): void
@@ -62,7 +62,20 @@ function reset() {
 }
 
 watch(() => props.modelValue, (open) => {
-  if (open) {
+  if (!open) {
+    return
+  }
+  if (props.editing) {
+    Object.assign(form, {
+      receiver: props.editing.receiver,
+      phone: props.editing.phone,
+      province: props.editing.province,
+      city: props.editing.city,
+      district: props.editing.district,
+      detail: props.editing.detail,
+      isDefault: props.editing.isDefault
+    })
+  } else {
     reset()
   }
 })
@@ -87,17 +100,12 @@ async function submit() {
   }
   saving.value = true
   try {
-    const created = await http.post<AddressItem>('/user/addresses', {
-      receiver,
-      phone,
-      province,
-      city,
-      district,
-      detail,
-      isDefault: form.isDefault
-    })
+    const payload = { receiver, phone, province, city, district, detail, isDefault: form.isDefault }
+    const saved = props.editing
+      ? await http.put<AddressItem>(`/user/addresses/${props.editing.id}`, payload)
+      : await http.post<AddressItem>('/user/addresses', payload)
     ElMessage.success('收货地址已保存')
-    emit('created', created)
+    emit('created', saved)
     emit('update:modelValue', false)
     reset()
   } catch (e) {

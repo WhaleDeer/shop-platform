@@ -1,8 +1,9 @@
 <template>
   <div class="page-card">
     <div class="toolbar">
-      <el-date-picker v-model="runDate" type="date" value-format="YYYY-MM-DD" placeholder="补跑日期（默认今天）" />
+      <el-date-picker v-model="runDate" type="date" value-format="YYYY-MM-DD" :disabled-date="disableTodayAndFuture" placeholder="补跑日期（默认昨天）" />
       <el-button type="primary" @click="runSettlements">补跑结算</el-button>
+      <span style="color: var(--color-muted); font-size: 12px">仅可补跑已结束的自然日（不含今天及未来）</span>
     </div>
     <el-table :data="list" v-loading="loading" border>
       <el-table-column prop="settleNo" label="结算单号" width="200" />
@@ -60,7 +61,22 @@ const list = ref<SettlementRow[]>([])
 const total = ref(0)
 const page = ref(1)
 const loading = ref(false)
-const runDate = ref<string>('')
+function formatLocalDate(d: Date) {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+const yesterdayDate = new Date()
+yesterdayDate.setDate(yesterdayDate.getDate() - 1)
+const runDate = ref<string>(formatLocalDate(yesterdayDate))
+
+function disableTodayAndFuture(date: Date) {
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  return date.getTime() >= today.getTime()
+}
 
 async function load() {
   loading.value = true

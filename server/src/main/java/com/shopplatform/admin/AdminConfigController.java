@@ -41,7 +41,7 @@ public class AdminConfigController {
 
     @GetMapping
     public ApiResponse<List<Map<String, Object>>> list() {
-        AuthContext.requireAdmin(false);
+        AuthContext.requireAdmin(true);
         return ApiResponse.ok(db.rows("SELECT * FROM platform_config ORDER BY id"));
     }
 

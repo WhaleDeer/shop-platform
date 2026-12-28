@@ -66,9 +66,12 @@ public class StocktakeController {
     @Transactional(rollbackFor = Exception.class)
     public ApiResponse<Map<String, Object>> create(@Valid @RequestBody CreateReq req) {
         Long merchantId = AuthContext.requireActiveStaff("ERP", "WAREHOUSE");
-        Map<String, Object> warehouse = db.row("SELECT id FROM warehouse WHERE id = ? AND merchant_id = ?", req.warehouseId(), merchantId);
+        Map<String, Object> warehouse = db.row("SELECT id, status FROM warehouse WHERE id = ? AND merchant_id = ?", req.warehouseId(), merchantId);
         if (warehouse == null) {
             throw new BizException(ErrorCode.NOT_FOUND, "仓库不存在");
+        }
+        if (!"ENABLE".equals(warehouse.get("status"))) {
+            throw new BizException(ErrorCode.CONFLICT, "仓库已停用，不能新建盘点单；请先启用仓库");
         }
         if (req.skuIds() == null || req.skuIds().isEmpty()) {
             throw new BizException(ErrorCode.VALIDATION_ERROR, "请选择盘点 SKU");
@@ -143,10 +146,7 @@ public class StocktakeController {
         for (Map<String, Object> item : items) {
             long itemId = ((Number) item.get("id")).longValue();
             long skuId = ((Number) item.get("skuId")).longValue();
-            int bookStock = ((Number) item.get("bookStock")).intValue();
             int actualStock = ((Number) item.get("actualStock")).intValue();
-            int bookDiff = actualStock - bookStock;
-            db.update("UPDATE stocktake_item SET diff = ? WHERE id = ?", bookDiff, itemId);
             Map<String, Object> inv = db.row("SELECT * FROM inventory WHERE warehouse_id = ? AND sku_id = ? FOR UPDATE", warehouseId, skuId);
             if (inv == null) {
                 db.update("INSERT INTO inventory (warehouse_id, merchant_id, sku_id, stock, locked_stock) VALUES (?, ?, ?, 0, 0)",
@@ -159,6 +159,8 @@ public class StocktakeController {
             }
             int before = ((Number) inv.get("stock")).intValue();
             int moveQty = actualStock - before;
+            // 差异统一以「完成时流水口径」记录，保证盘点单差异与生成的盘盈/盘亏流水一致
+            db.update("UPDATE stocktake_item SET diff = ? WHERE id = ?", moveQty, itemId);
             if (moveQty != 0) {
                 db.update("UPDATE inventory SET stock = ?, updated_at = now() WHERE id = ?", actualStock, inv.get("id"));
                 String type = moveQty > 0 ? "STOCKTAKE_PROFIT" : "STOCKTAKE_LOSS";

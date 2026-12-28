@@ -17,13 +17,14 @@ public class CouponExpireJob {
 
     @Scheduled(fixedDelay = 600000, zone = "Asia/Shanghai")
     public void run() {
-        if (!jobLock.tryLock("job:coupon-expire", 50)) {
+        String lockToken = jobLock.tryLock("job:coupon-expire", 300);
+        if (lockToken == null) {
             return;
         }
         try {
             db.update("UPDATE user_coupon SET status = 'EXPIRED', updated_at = now() WHERE status = 'UNUSED' AND expire_at < now()");
         } finally {
-            jobLock.unlock("job:coupon-expire");
+            jobLock.unlock("job:coupon-expire", lockToken);
         }
     }
 }

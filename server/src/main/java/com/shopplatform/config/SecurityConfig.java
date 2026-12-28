@@ -40,6 +40,7 @@ public class SecurityConfig {
             "/api/catalog/**",
             "/api/seckills/active",
             "/api/coupons/claimable",
+            "/api/config/public",
             "/uploads/**",
             "/demo/**",
             "/v3/api-docs/**",

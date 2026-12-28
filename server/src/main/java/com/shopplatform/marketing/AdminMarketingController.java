@@ -58,9 +58,9 @@ public class AdminMarketingController {
     @Audit(module = "marketing", action = "stop-platform-coupon")
     public ApiResponse<Void> stopCoupon(@PathVariable Long id) {
         AuthContext.requireAdmin(false);
-        int updated = db.update("UPDATE coupon SET status = 'STOPPED', updated_at = now() WHERE id = ? AND merchant_id IS NULL", id);
+        int updated = db.update("UPDATE coupon SET status = 'STOPPED', updated_at = now() WHERE id = ? AND merchant_id IS NULL AND status = 'ACTIVE'", id);
         if (updated == 0) {
-            throw new BizException(ErrorCode.NOT_FOUND, "平台优惠券不存在");
+            throw new BizException(ErrorCode.NOT_FOUND, "平台优惠券不存在或已停止");
         }
         return ApiResponse.ok();
     }
@@ -95,7 +95,11 @@ public class AdminMarketingController {
     @Audit(module = "marketing", action = "review-seckill")
     public ApiResponse<Map<String, Object>> reviewSeckill(@PathVariable Long id, @Valid @RequestBody ReviewReq req) {
         AuthContext.requireAdmin(false);
-        Map<String, Object> activity = db.row("SELECT id, status FROM seckill_activity WHERE id = ?", id);
+        Map<String, Object> activity = db.row(
+                "SELECT a.id, a.status, a.end_time, a.seckill_price, k.price AS sku_price, k.status AS sku_status, s.status AS spu_status, "
+                        + "c.status AS category_status, pc.status AS parent_category_status "
+                        + "FROM seckill_activity a JOIN sku k ON k.id = a.sku_id JOIN spu s ON s.id = a.spu_id "
+                        + "JOIN category c ON c.id = s.category_id LEFT JOIN category pc ON pc.id = c.parent_id WHERE a.id = ?", id);
         if (activity == null) {
             throw new BizException(ErrorCode.NOT_FOUND, "秒杀活动不存在");
         }
@@ -103,12 +107,41 @@ public class AdminMarketingController {
             throw new BizException(ErrorCode.CONFLICT, "仅待审核活动可以审核");
         }
         if (Boolean.TRUE.equals(req.approve())) {
+            if (!(activity.get("endTime") instanceof java.time.OffsetDateTime end) || !end.isAfter(java.time.OffsetDateTime.now())) {
+                throw new BizException(ErrorCode.CONFLICT, "秒杀活动已结束，不能通过审核");
+            }
+            if (!"ON_SALE".equals(activity.get("spuStatus")) || !"ENABLE".equals(activity.get("skuStatus"))) {
+                throw new BizException(ErrorCode.CONFLICT, "商品已下架或规格已停用，不能通过审核");
+            }
+            if (!"ENABLE".equals(activity.get("categoryStatus"))
+                    || (activity.get("parentCategoryStatus") != null && !"ENABLE".equals(activity.get("parentCategoryStatus")))) {
+                throw new BizException(ErrorCode.CONFLICT, "商品所属类目已停用，不能通过审核");
+            }
+            if (activity.get("skuPrice") != null && activity.get("seckillPrice") != null
+                    && ((java.math.BigDecimal) activity.get("seckillPrice")).compareTo((java.math.BigDecimal) activity.get("skuPrice")) >= 0) {
+                throw new BizException(ErrorCode.CONFLICT, "秒杀价不低于当前商品价，不能通过审核");
+            }
             db.update("UPDATE seckill_activity SET status = 'APPROVED', reject_reason = NULL, updated_at = now() WHERE id = ?", id);
         } else {
             if (req.rejectReason() == null || req.rejectReason().isBlank()) {
                 throw new BizException(ErrorCode.VALIDATION_ERROR, "拒绝原因不能为空");
             }
             db.update("UPDATE seckill_activity SET status = 'REJECTED', reject_reason = ?, updated_at = now() WHERE id = ?", req.rejectReason(), id);
+        }
+        return ApiResponse.ok(db.row("SELECT * FROM seckill_activity WHERE id = ?", id));
+    }
+
+    @PostMapping("/seckills/{id}/stop")
+    @Audit(module = "marketing", action = "stop-seckill")
+    public ApiResponse<Map<String, Object>> stopSeckill(@PathVariable Long id) {
+        AuthContext.requireAdmin(false);
+        int updated = db.update(
+                "UPDATE seckill_activity SET status = 'STOPPED', updated_at = now() WHERE id = ? AND status IN ('PENDING','APPROVED')", id);
+        if (updated == 0) {
+            if (db.count("SELECT count(*) FROM seckill_activity WHERE id = ?", id) == 0) {
+                throw new BizException(ErrorCode.NOT_FOUND, "秒杀活动不存在");
+            }
+            throw new BizException(ErrorCode.CONFLICT, "活动已停止或已结束");
         }
         return ApiResponse.ok(db.row("SELECT * FROM seckill_activity WHERE id = ?", id));
     }

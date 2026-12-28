@@ -22,13 +22,14 @@ public class ReconciliationJob {
 
     @Scheduled(cron = "0 0 3 * * *", zone = "Asia/Shanghai")
     public void run() {
-        if (!jobLock.tryLock("job:reconciliation", 50)) {
+        String lockToken = jobLock.tryLock("job:reconciliation", 300);
+        if (lockToken == null) {
             return;
         }
         try {
             reconciliationService.runForDate(LocalDate.now(ZONE).minusDays(1));
         } finally {
-            jobLock.unlock("job:reconciliation");
+            jobLock.unlock("job:reconciliation", lockToken);
         }
     }
 }

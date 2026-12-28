@@ -73,6 +73,11 @@
         </div>
       </div>
 
+      <div class="card section actions">
+        <el-button :loading="rebuyLoading" @click="rebuy">再次购买</el-button>
+        <span class="muted" style="font-size: 12px">按下单时的规格重新加入购物车，已下架或售罄的商品会跳过</span>
+      </div>
+
       <div class="card section">
         <div class="section-title">订单动态</div>
         <el-timeline>
@@ -148,6 +153,7 @@ const route = useRoute()
 const router = useRouter()
 const order = ref<OrderDetail | null>(null)
 const loading = ref(false)
+const rebuyLoading = ref(false)
 const reviewVisible = ref(false)
 const reviewSubmitting = ref(false)
 const reviewTarget = ref<OrderItem | null>(null)
@@ -199,6 +205,33 @@ async function cancel() {
 function goPay() {
   if (order.value) {
     router.push(`/pay/${order.value.orderNo}`)
+  }
+}
+
+async function rebuy() {
+  if (!order.value || rebuyLoading.value) {
+    return
+  }
+  rebuyLoading.value = true
+  try {
+    let added = 0
+    const failed: string[] = []
+    for (const it of order.value.items ?? []) {
+      try {
+        await http.post('/cart/items', { skuId: it.skuId, quantity: 1 })
+        added++
+      } catch {
+        failed.push(it.spuName)
+      }
+    }
+    if (!added) {
+      ElMessage.warning('商品已下架或库存不足，暂无法再次购买')
+      return
+    }
+    ElMessage.success(failed.length ? `已加入购物车 ${added} 件，${failed.length} 件不可购买：${failed.join('、')}` : '已加入购物车')
+    await router.push('/cart')
+  } finally {
+    rebuyLoading.value = false
   }
 }
 

@@ -44,8 +44,11 @@ public class CartController {
                 "SELECT ci.id, ci.sku_id, ci.quantity, ci.checked, k.spu_id, k.name AS sku_name, k.specs AS sku_specs, k.image_url AS sku_image, "
                         + "k.price, k.status AS sku_status, s.name AS spu_name, s.status AS spu_status, s.main_image, "
                         + "s.merchant_id, m.shop_name, m.status AS merchant_status, m.open_status, "
-                        + "COALESCE((SELECT sum(i.stock - i.locked_stock) FROM inventory i WHERE i.sku_id = k.id), 0) AS available_stock "
+                        + "c.status AS category_status, pc.status AS parent_category_status, "
+                        + "COALESCE((SELECT sum(i.stock - i.locked_stock) FROM inventory i JOIN warehouse w ON w.id = i.warehouse_id "
+                        + "WHERE i.sku_id = k.id AND w.merchant_id = k.merchant_id AND w.is_default = true), 0) AS available_stock "
                         + "FROM cart_item ci JOIN sku k ON k.id = ci.sku_id JOIN spu s ON s.id = k.spu_id JOIN merchant m ON m.id = s.merchant_id "
+                        + "JOIN category c ON c.id = s.category_id LEFT JOIN category pc ON pc.id = c.parent_id "
                         + "WHERE ci.user_id = ? ORDER BY ci.id DESC", userId));
     }
 
@@ -55,13 +58,18 @@ public class CartController {
         Long userId = AuthContext.requireLogin().accountId();
         Map<String, Object> sku = db.row(
                 "SELECT k.id, k.status AS sku_status, s.status AS spu_status, m.status AS merchant_status, m.open_status, "
-                        + "COALESCE((SELECT sum(i.stock - i.locked_stock) FROM inventory i WHERE i.sku_id = k.id), 0) AS available_stock "
-                        + "FROM sku k JOIN spu s ON s.id = k.spu_id JOIN merchant m ON m.id = k.merchant_id WHERE k.id = ?", req.skuId());
+                        + "c.status AS category_status, pc.status AS parent_category_status, "
+                        + "COALESCE((SELECT sum(i.stock - i.locked_stock) FROM inventory i JOIN warehouse w ON w.id = i.warehouse_id "
+                        + "WHERE i.sku_id = k.id AND w.merchant_id = k.merchant_id AND w.is_default = true), 0) AS available_stock "
+                        + "FROM sku k JOIN spu s ON s.id = k.spu_id JOIN merchant m ON m.id = k.merchant_id "
+                        + "JOIN category c ON c.id = s.category_id LEFT JOIN category pc ON pc.id = c.parent_id WHERE k.id = ?", req.skuId());
         if (sku == null) {
             throw new BizException(ErrorCode.NOT_FOUND, "SKU 不存在");
         }
         if (!"ENABLE".equals(sku.get("skuStatus")) || !"ON_SALE".equals(sku.get("spuStatus"))
-                || !"APPROVED".equals(sku.get("merchantStatus")) || !"OPEN".equals(sku.get("openStatus"))) {
+                || !"APPROVED".equals(sku.get("merchantStatus")) || !"OPEN".equals(sku.get("openStatus"))
+                || !"ENABLE".equals(sku.get("categoryStatus"))
+                || (sku.get("parentCategoryStatus") != null && !"ENABLE".equals(sku.get("parentCategoryStatus")))) {
             throw new BizException(ErrorCode.CONFLICT, "商品暂不可购买");
         }
         long available = ((Number) sku.get("availableStock")).longValue();
@@ -87,7 +95,10 @@ public class CartController {
             throw new BizException(ErrorCode.NOT_FOUND, "购物车商品不存在");
         }
         if (req.quantity() != null) {
-            long available = db.count("SELECT COALESCE(sum(stock - locked_stock), 0) FROM inventory WHERE sku_id = ?", item.get("skuId"));
+            long available = db.count(
+                    "SELECT COALESCE(sum(i.stock - i.locked_stock), 0) FROM inventory i JOIN warehouse w ON w.id = i.warehouse_id "
+                            + "JOIN sku k ON k.id = i.sku_id WHERE i.sku_id = ? AND w.merchant_id = k.merchant_id AND w.is_default = true",
+                    item.get("skuId"));
             if (req.quantity() > available) {
                 throw new BizException(ErrorCode.STOCK_INSUFFICIENT, "库存不足");
             }

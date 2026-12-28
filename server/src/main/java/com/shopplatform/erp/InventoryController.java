@@ -46,6 +46,10 @@ public class InventoryController {
     public record WarnStockReq(@NotNull @Min(0) Integer warnStock) {
     }
 
+    public record TransferReq(@NotNull Long fromWarehouseId, @NotNull Long toWarehouseId, @NotNull Long skuId,
+                              @NotNull @Min(1) Integer quantity, String remark) {
+    }
+
     @GetMapping("/inventory")
     public ApiResponse<PageResult<Map<String, Object>>> inventory(@RequestParam(required = false) Long warehouseId,
                                                                   @RequestParam(required = false) String keyword,
@@ -166,6 +170,38 @@ public class InventoryController {
         return ApiResponse.ok(PageResult.of(list, total, p, ps));
     }
 
+    @PostMapping("/inventory/transfer")
+    @Audit(module = "inventory", action = "transfer")
+    @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
+    public ApiResponse<Map<String, Object>> transfer(@Valid @RequestBody TransferReq req) {
+        Long merchantId = AuthContext.requireActiveStaff("ERP", "WAREHOUSE");
+        if (req.fromWarehouseId().equals(req.toWarehouseId())) {
+            throw new BizException(ErrorCode.VALIDATION_ERROR, "源仓库和目标仓库不能相同");
+        }
+        Map<String, Object> from = db.row("SELECT id, status FROM warehouse WHERE id = ? AND merchant_id = ?", req.fromWarehouseId(), merchantId);
+        Map<String, Object> to = db.row("SELECT id, status FROM warehouse WHERE id = ? AND merchant_id = ?", req.toWarehouseId(), merchantId);
+        if (from == null || to == null) {
+            throw new BizException(ErrorCode.NOT_FOUND, "仓库不存在");
+        }
+        if (!"ENABLE".equals(from.get("status")) || !"ENABLE".equals(to.get("status"))) {
+            throw new BizException(ErrorCode.CONFLICT, "已停用的仓库不能参与调拨");
+        }
+        if (db.count("SELECT count(*) FROM sku WHERE id = ? AND merchant_id = ?", req.skuId(), merchantId) == 0) {
+            throw new BizException(ErrorCode.NOT_FOUND, "SKU 不存在");
+        }
+        long operatorId = AuthContext.requireLogin().accountId();
+        inventoryService.applyMovement(req.fromWarehouseId(), merchantId, req.skuId(), "TRANSFER_OUT", -req.quantity(),
+                "TRANSFER", null, operatorId, req.remark());
+        inventoryService.applyMovement(req.toWarehouseId(), merchantId, req.skuId(), "TRANSFER_IN", req.quantity(),
+                "TRANSFER", null, operatorId, req.remark());
+        Map<String, Object> result = new java.util.LinkedHashMap<>();
+        result.put("skuId", req.skuId());
+        result.put("fromWarehouseId", req.fromWarehouseId());
+        result.put("toWarehouseId", req.toWarehouseId());
+        result.put("quantity", req.quantity());
+        return ApiResponse.ok(result);
+    }
+
     @PostMapping("/inventory/adjust")
     @Audit(module = "inventory", action = "adjust")
     public ApiResponse<Map<String, Object>> adjust(@Valid @RequestBody AdjustReq req) {
@@ -173,9 +209,12 @@ public class InventoryController {
         if (!"OTHER_IN".equals(req.type()) && !"OTHER_OUT".equals(req.type())) {
             throw new BizException(ErrorCode.VALIDATION_ERROR, "调整类型仅支持 OTHER_IN / OTHER_OUT");
         }
-        Map<String, Object> warehouse = db.row("SELECT id FROM warehouse WHERE id = ? AND merchant_id = ?", req.warehouseId(), merchantId);
+        Map<String, Object> warehouse = db.row("SELECT id, status FROM warehouse WHERE id = ? AND merchant_id = ?", req.warehouseId(), merchantId);
         if (warehouse == null) {
             throw new BizException(ErrorCode.NOT_FOUND, "仓库不存在");
+        }
+        if (!"ENABLE".equals(warehouse.get("status"))) {
+            throw new BizException(ErrorCode.CONFLICT, "仓库已停用，不能调整库存；请先启用仓库");
         }
         Map<String, Object> sku = db.row("SELECT id FROM sku WHERE id = ? AND merchant_id = ?", req.skuId(), merchantId);
         if (sku == null) {

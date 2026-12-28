@@ -131,7 +131,8 @@ class PricingInventoryTest extends BaseIntegrationTest {
 
         assertEquals(105, ((Number) db.row("SELECT stock FROM inventory WHERE sku_id = ?", skuId).get("stock")).intValue());
         assertEquals(105L, db.count("SELECT COALESCE(sum(quantity), 0) FROM stock_movement WHERE sku_id = ?", skuId));
-        assertEquals(5, ((Number) db.row("SELECT diff FROM stocktake_item WHERE id = ?", itemId).get("diff")).intValue());
+        // 差异以完成时实时库存为基准（105 - 110 = -5），与生成的盘盈/盘亏流水数量一致
+        assertEquals(-5, ((Number) db.row("SELECT diff FROM stocktake_item WHERE id = ?", itemId).get("diff")).intValue());
 
         String admin = adminToken();
         ResponseEntity<Map> rec = post("/api/admin/finance/reconciliation/run",

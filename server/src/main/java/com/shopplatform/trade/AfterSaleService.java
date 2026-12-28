@@ -10,6 +10,7 @@ import com.shopplatform.common.PageResult;
 import com.shopplatform.config.ConfigService;
 import com.shopplatform.erp.InventoryService;
 import com.shopplatform.payment.PaymentService;
+import com.shopplatform.security.AuthContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -236,12 +237,17 @@ public class AfterSaleService {
         if (!"RETURNING".equals(row.get("status"))) {
             throw new BizException(ErrorCode.AFTER_SALE_STATUS_INVALID);
         }
+        if (row.get("returnTrackingNo") == null || String.valueOf(row.get("returnTrackingNo")).isBlank()
+                || row.get("returnShippedAt") == null) {
+            throw new BizException(ErrorCode.AFTER_SALE_NOT_ALLOWED, "买家尚未填写退货物流，暂不能确认收货");
+        }
         long orderId = ((Number) row.get("orderId")).longValue();
         Map<String, Object> order = db.row("SELECT * FROM trade_order WHERE id = ? FOR UPDATE", orderId);
         Map<String, Object> item = db.row("SELECT sku_id, quantity FROM trade_order_item WHERE id = ?", row.get("orderItemId"));
+        long operatorId = AuthContext.requireLogin().accountId();
         inventoryService.applyMovement(((Number) order.get("warehouseId")).longValue(), merchantId,
                 ((Number) item.get("skuId")).longValue(), "RETURN_IN", ((Number) item.get("quantity")).intValue(),
-                "AFTER_SALE", String.valueOf(row.get("afterSaleNo")), merchantId, "售后退货入库");
+                "AFTER_SALE", String.valueOf(row.get("afterSaleNo")), operatorId, "售后退货入库");
         db.update("UPDATE after_sale SET merchant_received_at = now(), updated_at = now() WHERE id = ?", row.get("id"));
         completeRefund(row);
         return merchantDetail(merchantId, afterSaleNo);

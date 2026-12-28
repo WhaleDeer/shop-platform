@@ -6,6 +6,14 @@
       </el-select>
       <el-button type="primary" @click="search">查询</el-button>
     </div>
+    <el-alert
+      v-if="list.some((o) => o.status === 'PAID')"
+      type="info"
+      :closable="false"
+      show-icon
+      style="margin-bottom: 12px"
+      title="待发货订单由 ERP 仓管（WAREHOUSE）在 ERP 端「发货管理」处理；若尚未配置仓管，请到「员工管理」添加 ERP 仓管账号"
+    />
     <el-table :data="list" v-loading="loading" border>
       <el-table-column prop="orderNo" label="订单号" width="200" />
       <el-table-column prop="buyerNickname" label="买家" width="110" />

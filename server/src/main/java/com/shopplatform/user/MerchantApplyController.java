@@ -58,7 +58,7 @@ public class MerchantApplyController {
 
     @PostMapping("/retry")
     @Audit(module = "merchant-apply", action = "retry")
-    public ApiResponse<Map<String, Object>> retry() {
+    public ApiResponse<Map<String, Object>> retry(@RequestBody(required = false) ApplyReq req) {
         Long accountId = AuthContext.requireLogin().accountId();
         Map<String, Object> merchant = db.row(
                 "SELECT m.id, m.status FROM merchant m JOIN merchant_staff ms ON ms.merchant_id = m.id WHERE ms.account_id = ?", accountId);
@@ -67,6 +67,15 @@ public class MerchantApplyController {
         }
         if (!"REJECTED".equals(merchant.get("status"))) {
             throw new BizException(ErrorCode.MERCHANT_STATUS_INVALID, "仅被拒绝的申请可以重新提交");
+        }
+        if (req != null) {
+            if (req.shopName() == null || req.shopName().isBlank() || req.contactName() == null || req.contactName().isBlank()
+                    || req.contactPhone() == null || req.contactPhone().isBlank()) {
+                throw new BizException(ErrorCode.VALIDATION_ERROR, "请填写店铺名称、联系人和联系电话");
+            }
+            db.update("UPDATE merchant SET shop_name = ?, contact_name = ?, contact_phone = ?, business_license_url = ?, description = ? WHERE id = ?",
+                    req.shopName().trim(), req.contactName().trim(), req.contactPhone().trim(),
+                    req.businessLicenseUrl(), req.description(), merchant.get("id"));
         }
         db.update("UPDATE merchant SET status = 'PENDING', reject_reason = NULL, updated_at = now() WHERE id = ?", merchant.get("id"));
         return ApiResponse.ok(mine(accountId));

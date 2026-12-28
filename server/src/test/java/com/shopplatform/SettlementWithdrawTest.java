@@ -63,11 +63,14 @@ class SettlementWithdrawTest extends BaseIntegrationTest {
         assertEquals(200, post("/api/merchant/after-sales/" + afterSaleNoB + "/confirm-received", null, shop2.ownerToken()).getStatusCode().value());
 
         String admin = adminToken();
-        String today = LocalDate.now().toString();
-        ResponseEntity<Map> run = post("/api/admin/finance/settlements/run?date=" + today, null, admin);
+        String yesterday = LocalDate.now().minusDays(1).toString();
+        LocalDate yesterdayDate = LocalDate.now().minusDays(1);
+        db.update("UPDATE merchant_ledger SET created_at = now() - interval '1 day' WHERE merchant_id IN (?, ?)",
+                shop.merchantId(), shop2.merchantId());
+        ResponseEntity<Map> run = post("/api/admin/finance/settlements/run?date=" + yesterday, null, admin);
         assertEquals(200, run.getStatusCode().value(), String.valueOf(run.getBody()));
         // 商家1 结算单：gross=300, commission=5（订单2 佣金已因退款冲回）, refund=200, net=95
-        Map<String, Object> settlement = db.row("SELECT * FROM settlement WHERE merchant_id = ? AND period_end = ?", shop.merchantId(), LocalDate.now());
+        Map<String, Object> settlement = db.row("SELECT * FROM settlement WHERE merchant_id = ? AND period_end = ?", shop.merchantId(), yesterdayDate);
         assertNotNull(settlement);
         assertEquals(0, new BigDecimal("300.00").compareTo((BigDecimal) settlement.get("grossAmount")));
         assertEquals(0, new BigDecimal("5.00").compareTo((BigDecimal) settlement.get("commissionAmount")));
@@ -78,8 +81,8 @@ class SettlementWithdrawTest extends BaseIntegrationTest {
         assertEquals(0L, db.count("SELECT count(*) FROM merchant_ledger WHERE merchant_id = ? AND settlement_id IS NULL", shop.merchantId()));
         assertEquals(6L, db.count("SELECT count(*) FROM merchant_ledger WHERE merchant_id = ? AND settlement_id = ?", shop.merchantId(), settlementId));
         // 同日期重复执行结算不会重复生成结算单
-        assertEquals(200, post("/api/admin/finance/settlements/run?date=" + today, null, admin).getStatusCode().value());
-        assertEquals(1L, db.count("SELECT count(*) FROM settlement WHERE merchant_id = ? AND period_end = ?", shop.merchantId(), LocalDate.now()));
+        assertEquals(200, post("/api/admin/finance/settlements/run?date=" + yesterday, null, admin).getStatusCode().value());
+        assertEquals(1L, db.count("SELECT count(*) FROM settlement WHERE merchant_id = ? AND period_end = ?", shop.merchantId(), yesterdayDate));
         // 商家2 net=0：不生成结算单，账本留未结算
         assertEquals(0L, db.count("SELECT count(*) FROM settlement WHERE merchant_id = ?", shop2.merchantId()));
         assertEquals(4L, db.count("SELECT count(*) FROM merchant_ledger WHERE merchant_id = ? AND settlement_id IS NULL", shop2.merchantId()));

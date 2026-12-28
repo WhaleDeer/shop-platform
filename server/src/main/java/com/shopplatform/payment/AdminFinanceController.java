@@ -2,8 +2,11 @@ package com.shopplatform.payment;
 
 import com.shopplatform.common.ApiResponse;
 import com.shopplatform.common.Audit;
+import com.shopplatform.common.BizException;
 import com.shopplatform.common.Db;
+import com.shopplatform.common.ErrorCode;
 import com.shopplatform.common.PageResult;
+import com.shopplatform.job.JobLock;
 import com.shopplatform.security.AuthContext;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -25,13 +28,15 @@ public class AdminFinanceController {
     private final SettlementService settlementService;
     private final WithdrawalService withdrawalService;
     private final ReconciliationService reconciliationService;
+    private final JobLock jobLock;
     private final Db db;
 
     public AdminFinanceController(SettlementService settlementService, WithdrawalService withdrawalService,
-                                  ReconciliationService reconciliationService, Db db) {
+                                  ReconciliationService reconciliationService, JobLock jobLock, Db db) {
         this.settlementService = settlementService;
         this.withdrawalService = withdrawalService;
         this.reconciliationService = reconciliationService;
+        this.jobLock = jobLock;
         this.db = db;
     }
 
@@ -59,7 +64,20 @@ public class AdminFinanceController {
     @Audit(module = "settlement", action = "run")
     public ApiResponse<Map<String, Object>> runSettlements(@RequestParam(required = false) LocalDate date) {
         AuthContext.requireAdmin(false);
-        return ApiResponse.ok(settlementService.runForDate(date == null ? LocalDate.now(java.time.ZoneId.of("Asia/Shanghai")) : date));
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Shanghai"));
+        LocalDate target = date == null ? today.minusDays(1) : date;
+        if (!target.isBefore(today)) {
+            throw new BizException(ErrorCode.VALIDATION_ERROR, "只能补跑已经结束的自然日（不能是今天或未来日期）");
+        }
+        String lockToken = jobLock.tryLock("job:settlement", 300);
+        if (lockToken == null) {
+            throw new BizException(ErrorCode.CONFLICT, "结算任务正在执行，请稍后再试");
+        }
+        try {
+            return ApiResponse.ok(settlementService.runForDate(target));
+        } finally {
+            jobLock.unlock("job:settlement", lockToken);
+        }
     }
 
     @PostMapping("/settlements/{id}/confirm")
@@ -121,7 +139,15 @@ public class AdminFinanceController {
     public ApiResponse<Map<String, Object>> runReconciliation(@RequestBody(required = false) RunReconciliationReq req) {
         AuthContext.requireAdmin(false);
         LocalDate date = req == null || req.date() == null ? LocalDate.now(java.time.ZoneId.of("Asia/Shanghai")) : req.date();
-        return ApiResponse.ok(reconciliationService.runForDate(date));
+        String lockToken = jobLock.tryLock("job:reconciliation", 300);
+        if (lockToken == null) {
+            throw new BizException(ErrorCode.CONFLICT, "对账任务正在执行，请稍后再试");
+        }
+        try {
+            return ApiResponse.ok(reconciliationService.runForDate(date));
+        } finally {
+            jobLock.unlock("job:reconciliation", lockToken);
+        }
     }
 
     @GetMapping("/reconciliation/batches/{id}")

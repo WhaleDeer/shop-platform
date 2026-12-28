@@ -154,6 +154,9 @@ const expireAt = computed(() => {
   if (!order.value) {
     return 0
   }
+  if (order.value.payExpireAt) {
+    return new Date(order.value.payExpireAt).getTime()
+  }
   return new Date(order.value.createdAt).getTime() + 30 * 60 * 1000
 })
 const remainSeconds = computed(() => Math.max(0, Math.floor((expireAt.value - now.value) / 1000)))

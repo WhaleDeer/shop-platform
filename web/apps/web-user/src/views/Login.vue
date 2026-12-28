@@ -7,7 +7,7 @@
       </div>
       <el-card class="auth-card" shadow="never">
         <template #header>
-          <div class="auth-title">登录鲸鹿商城</div>
+          <div class="auth-title">登录{{ siteName }}</div>
         </template>
         <el-form :model="form" label-position="top" @submit.prevent="submit">
           <el-form-item label="账号">
@@ -33,6 +33,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ApiError } from '@shop/shared'
 import { useAuthStore } from '@/stores/auth'
+import { siteName } from '@/utils/brand'
 
 const route = useRoute()
 const router = useRouter()
@@ -41,6 +42,9 @@ const loading = ref(false)
 const form = reactive({ loginName: '', password: '' })
 
 async function submit() {
+  if (loading.value) {
+    return
+  }
   if (!form.loginName || !form.password) {
     ElMessage.warning('请输入账号和密码')
     return

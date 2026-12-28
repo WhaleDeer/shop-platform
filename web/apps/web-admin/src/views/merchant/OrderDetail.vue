@@ -3,6 +3,14 @@
     <div class="toolbar">
       <el-button @click="router.push('/merchant/orders')">返回列表</el-button>
     </div>
+    <el-alert
+      v-if="order && order.status === 'PAID'"
+      type="info"
+      :closable="false"
+      show-icon
+      style="margin-bottom: 12px"
+      title="该订单待发货：请由 ERP 仓管（WAREHOUSE）在 ERP 端「发货管理」执行发货"
+    />
     <template v-if="order">
       <el-descriptions :column="2" border>
         <el-descriptions-item label="订单号">{{ order.orderNo }}</el-descriptions-item>

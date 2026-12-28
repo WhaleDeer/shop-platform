@@ -13,6 +13,7 @@ import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -38,7 +39,7 @@ public class AdminMerchantController {
     public record ReviewReq(@NotNull Boolean approve, String rejectReason) {
     }
 
-    public record CommissionReq(@NotNull @DecimalMin("0") @DecimalMax("1") BigDecimal commissionRate) {
+    public record CommissionReq(@NotNull @DecimalMin("0") @DecimalMax("0.9999") BigDecimal commissionRate) {
     }
 
     @GetMapping
@@ -85,6 +86,7 @@ public class AdminMerchantController {
 
     @PostMapping("/{id}/review")
     @Audit(module = "merchant", action = "review")
+    @Transactional(rollbackFor = Exception.class)
     public ApiResponse<Map<String, Object>> review(@PathVariable Long id, @Valid @RequestBody ReviewReq req) {
         AuthContext.requireAdmin(false);
         Map<String, Object> merchant = requireMerchant(id);

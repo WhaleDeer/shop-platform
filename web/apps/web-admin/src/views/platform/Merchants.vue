@@ -61,6 +61,7 @@
       <el-form label-width="90px">
         <el-form-item label="佣金率">
           <el-input v-model="commissionValue" placeholder="0.05 表示 5%" />
+          <div style="font-size: 12px; color: var(--color-muted)">取值 0 ~ 0.9999（须小于 1），0.05 表示 5%</div>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -163,6 +164,11 @@ function openCommission(row: MerchantRow) {
 
 async function saveCommission() {
   if (!commissionTarget.value) {
+    return
+  }
+  const rate = Number(commissionValue.value)
+  if (!commissionValue.value || Number.isNaN(rate) || rate < 0 || rate >= 1) {
+    ElMessage.warning('佣金率须为 0 ~ 0.9999 之间的小数（如 0.05 表示 5%）')
     return
   }
   try {
