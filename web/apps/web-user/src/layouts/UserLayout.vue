@@ -346,9 +346,8 @@ watch(() => auth.isLogin, (login) => {
 }
 
 .d-nav {
-  background: var(--surface);
-  border-top: 1px solid var(--color-border);
-  border-bottom: 1px solid var(--color-border-strong);
+  background: var(--brand);
+  border-bottom: 1px solid var(--brand-dark);
 }
 
 .d-nav .wrap {
@@ -362,7 +361,7 @@ watch(() => auth.isLogin, (login) => {
   height: 40px;
   flex-shrink: 0;
   padding: 0 14px;
-  background: var(--brand);
+  background: var(--brand-dark);
   color: var(--surface);
   font-size: var(--font-md);
   font-weight: 600;
@@ -373,22 +372,33 @@ watch(() => auth.isLogin, (login) => {
 
 .d-nav-links {
   display: flex;
-  gap: 26px;
-  padding-left: 22px;
+  align-items: stretch;
+  height: 100%;
+  gap: 28px;
+  padding-left: 24px;
   font-size: var(--font-md);
   white-space: nowrap;
 }
 
+.d-nav-links a {
+  display: flex;
+  align-items: center;
+  color: var(--surface);
+  opacity: 0.92;
+}
+
 .d-nav-links a:hover,
 .d-nav-links a.nav-active {
-  color: var(--brand);
-  font-weight: 600;
+  opacity: 1;
+  font-weight: 700;
+  box-shadow: inset 0 -3px 0 var(--surface);
 }
 
 .nav-right {
   margin-left: auto;
   font-size: var(--font-xs);
-  color: var(--color-muted);
+  color: var(--surface);
+  opacity: 0.82;
   white-space: nowrap;
 }
 

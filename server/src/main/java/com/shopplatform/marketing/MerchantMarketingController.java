@@ -34,9 +34,10 @@ public class MerchantMarketingController {
         this.db = db;
     }
 
+    // 每人限领固定 1 张，不再接受 perUserLimit 配置（旧客户端多传的字段会被忽略）
     public record CouponReq(@NotBlank String name, @NotBlank String type, BigDecimal thresholdAmount,
                             BigDecimal discountAmount, BigDecimal discountRate, BigDecimal maxDiscountAmount,
-                            @NotNull @Min(1) Integer totalCount, @NotNull @Min(1) Integer perUserLimit,
+                            @NotNull @Min(1) Integer totalCount,
                             @NotNull OffsetDateTime startTime, @NotNull OffsetDateTime endTime) {
     }
 
@@ -81,10 +82,10 @@ public class MerchantMarketingController {
     static long insertCoupon(Db db, Long merchantId, CouponReq req) {
         BigDecimal threshold = req.thresholdAmount() == null ? BigDecimal.ZERO : req.thresholdAmount();
         return db.insert("INSERT INTO coupon (merchant_id, name, type, threshold_amount, discount_amount, discount_rate, max_discount_amount, "
-                        + "total_count, per_user_limit, start_time, end_time, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE')",
+                        + "total_count, per_user_limit, start_time, end_time, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, 'ACTIVE')",
                 merchantId, req.name().trim(), req.type(), threshold, req.discountAmount(),
                 req.discountRate() == null ? null : req.discountRate().setScale(4, RoundingMode.HALF_UP),
-                req.maxDiscountAmount(), req.totalCount(), req.perUserLimit(), req.startTime(), req.endTime());
+                req.maxDiscountAmount(), req.totalCount(), req.startTime(), req.endTime());
     }
 
     // ============ 优惠券 ============

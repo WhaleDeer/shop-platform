@@ -31,13 +31,17 @@ public class CouponController {
 
     @GetMapping("/coupons/claimable")
     public ApiResponse<List<Map<String, Object>>> claimable() {
+        // 未登录时传 -1，claimed_count 恒为 0；登录态由 JwtAuthFilter 填充
+        var principal = AuthContext.current();
+        long userId = principal == null ? -1L : principal.accountId();
         return ApiResponse.ok(db.rows(
                 "SELECT c.id, c.merchant_id, c.name, c.type, c.threshold_amount, c.discount_amount, c.discount_rate, c.max_discount_amount, "
-                        + "c.total_count, c.issued_count, c.per_user_limit, c.start_time, c.end_time, m.shop_name, "
-                        + "(c.total_count - c.issued_count) AS remaining "
+                        + "c.total_count, c.issued_count, 1 AS per_user_limit, c.start_time, c.end_time, m.shop_name, "
+                        + "(c.total_count - c.issued_count) AS remaining, "
+                        + "(SELECT count(*) FROM user_coupon uc WHERE uc.coupon_id = c.id AND uc.user_id = ?) AS claimed_count "
                         + "FROM coupon c LEFT JOIN merchant m ON m.id = c.merchant_id "
                         + "WHERE c.status = 'ACTIVE' AND now() BETWEEN c.start_time AND c.end_time AND c.issued_count < c.total_count "
-                        + "ORDER BY c.id DESC"));
+                        + "ORDER BY c.id DESC", userId));
     }
 
     @PostMapping("/user/coupons/{couponId}/claim")

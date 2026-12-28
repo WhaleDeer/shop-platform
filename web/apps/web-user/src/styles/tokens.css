@@ -7,6 +7,8 @@
   --color-price: #e1251b;
   --color-bg: #f4f4f4;
   --color-surface: #ffffff;
+  /* 组件里大量使用 var(--surface)，补别名避免整条声明失效回落为继承色 */
+  --surface: #ffffff;
   --color-border: #f0f0f0;
   --color-border-strong: #e3e3e3;
   --color-text: #222222;

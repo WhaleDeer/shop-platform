@@ -21,7 +21,9 @@
       <el-table-column label="发行/领取/使用" width="150">
         <template #default="{ row }">{{ row.totalCount }} / {{ row.issuedCount }} / {{ row.usedCount }}</template>
       </el-table-column>
-      <el-table-column label="每人限领" width="90" prop="perUserLimit" />
+      <el-table-column label="每人限领" width="90">
+        <template #default>1 张</template>
+      </el-table-column>
       <el-table-column label="有效期" width="230">
         <template #default="{ row }">{{ formatTime(row.startTime) }} ~ {{ formatTime(row.endTime) }}</template>
       </el-table-column>
@@ -56,7 +58,7 @@
           <el-form-item label="最高优惠"><el-input v-model="form.maxDiscountAmount" placeholder="留空不封顶" /></el-form-item>
         </template>
         <el-form-item label="发行数量"><el-input-number v-model="form.totalCount" :min="1" /></el-form-item>
-        <el-form-item label="每人限领"><el-input-number v-model="form.perUserLimit" :min="1" /></el-form-item>
+        <el-form-item label="限领规则"><span style="color: var(--color-muted)">每人限领 1 张</span></el-form-item>
         <el-form-item label="开始时间"><el-date-picker v-model="form.startTime" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss+08:00" style="width: 100%" /></el-form-item>
         <el-form-item label="结束时间"><el-date-picker v-model="form.endTime" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss+08:00" style="width: 100%" /></el-form-item>
       </el-form>
@@ -85,7 +87,6 @@ interface CouponRow {
   totalCount: number
   issuedCount: number
   usedCount: number
-  perUserLimit: number
   startTime: string
   endTime: string
   status: string
@@ -100,7 +101,7 @@ const saving = ref(false)
 const dialogVisible = ref(false)
 const form = reactive({
   name: '', type: 'FIXED', thresholdAmount: '0', discountAmount: '', discountRate: '',
-  maxDiscountAmount: '', totalCount: 100, perUserLimit: 1, startTime: '', endTime: ''
+  maxDiscountAmount: '', totalCount: 100, startTime: '', endTime: ''
 })
 
 async function load() {
@@ -119,7 +120,7 @@ async function load() {
 function openCreate() {
   Object.assign(form, {
     name: '', type: 'FIXED', thresholdAmount: '0', discountAmount: '', discountRate: '',
-    maxDiscountAmount: '', totalCount: 100, perUserLimit: 1, startTime: '', endTime: ''
+    maxDiscountAmount: '', totalCount: 100, startTime: '', endTime: ''
   })
   dialogVisible.value = true
 }
@@ -135,7 +136,6 @@ async function create() {
       discountRate: form.type === 'DISCOUNT' ? form.discountRate : null,
       maxDiscountAmount: form.type === 'DISCOUNT' && form.maxDiscountAmount ? form.maxDiscountAmount : null,
       totalCount: form.totalCount,
-      perUserLimit: form.perUserLimit,
       startTime: form.startTime,
       endTime: form.endTime
     })

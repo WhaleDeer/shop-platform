@@ -53,4 +53,7 @@
 - 生产安全：prod profile 无任何默认口令/密钥（`SPRING_DATASOURCE_PASSWORD`/`SPRING_DATA_REDIS_PASSWORD`/`SHOP_JWT_SECRET`/`SHOP_SIM_SECRET`/`SHOP_ADMIN_PASSWORD` 必填，缺失即启动失败）；`.env.example` 必填项留空时 compose 拒绝启动；`DEMO_SEED` 默认 false；`application-dev.yml`/`application-test.yml` 才有本地默认口令
 - 密码：所有账号口令仅存 BCrypt 哈希（`account.password_hash`，60 字符 `$2a$10$...`，Spring `BCryptPasswordEncoder` 默认强度 10），登录 `matches` 校验；登录失败 5 次/10 分钟用 Redis 计数锁定；JWT 仅存浏览器 localStorage（access 2h + refresh 7d，refresh 以 jti 存 Redis 支持登出吊销）；短信验证码仅 dev/test 走 `expose-dev-code` 回传与日志，生产不写验证码日志，但真实短信通道尚未接入（上线注册前需接服务商）
 - 用户端 UI：京东风电商视觉；页面与组件只引用 `apps/web-user/src/styles/tokens.css` 变量（裸 hex 仅允许在该文件），通用商品卡/步进器/图标/地址弹窗用 `apps/web-user/src/components/`（`AddressFormDialog.vue` 供结算、个人中心、秒杀弹窗复用），改动同步 `docs/UI-SPEC.md`
+- 优惠券：平台统一每人每券限领 1 张——`CouponService.claim` 按 `user_coupon` 累计领取数 ≥ 1 拒绝（COUPON_LIMIT），建券接口 `CouponReq` 不再收 `perUserLimit`（DB 列固定写 1）；`GET /api/coupons/claimable` 返回 `claimed_count`（未登录为 0），用户端已领按钮置灰「已领取」
+- 商品规格：`spu.spec_def` 存 `[{"name":"颜色","values":["黑","白"]}]`，`sku.specs` 为 `{规格名:规格值}`；商家后台商品编辑按「规格名 + 逗号分隔规格值」录入并自动笛卡尔积生成 SKU 行（不再手写 JSON），旧数据无 spec_def 时由 SKU specs 归纳
+- 演示数据（DemoDataSeeder）：商品多为多规格组合（颜色×尺码/内存×存储等），幂等策略——已有 SPU 会补齐缺失 SKU、回填 spec_def 并重算 min/max_price；演示券 per_user_limit 统一 1
 - 禁止：`account_type` 列、真实支付渠道、用户余额提现、Tailwind/图表库

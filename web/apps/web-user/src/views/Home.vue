@@ -98,7 +98,7 @@
             <strong>{{ c.name }}</strong>
             <span>{{ c.shopName ?? '平台通用券' }}</span>
           </div>
-          <button type="button" :disabled="c.remaining <= 0" @click="claimCoupon(c)">{{ c.remaining > 0 ? '领取' : '已抢光' }}</button>
+          <button type="button" :disabled="c.claimedCount >= 1 || c.remaining <= 0" @click="claimCoupon(c)">{{ c.claimedCount >= 1 ? '已领取' : c.remaining > 0 ? '领取' : '已抢光' }}</button>
         </div>
       </div>
     </section>
@@ -169,6 +169,7 @@ interface ClaimableCoupon {
   merchantId: number | null
   shopName: string | null
   remaining: number
+  claimedCount: number
 }
 
 const route = useRoute()
@@ -252,7 +253,7 @@ async function claimCoupon(c: ClaimableCoupon) {
   try {
     await http.post(`/user/coupons/${c.id}/claim`)
     ElMessage.success('领取成功')
-    coupons.value = await http.get<ClaimableCoupon[]>('/coupons/claimable')
+    await loadCoupons()
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '领取失败')
   }
@@ -274,11 +275,7 @@ async function load() {
   } finally {
     loading.value = false
   }
-  try {
-    coupons.value = await http.get<ClaimableCoupon[]>('/coupons/claimable')
-  } catch {
-    // 优惠券加载失败不阻塞首页
-  }
+  await loadCoupons()
   if (route.query.focus === 'seckill') {
     await nextTick()
     scrollSeckill()
@@ -291,6 +288,16 @@ watch(() => route.query.focus, async (focus) => {
     scrollSeckill()
   }
 })
+
+async function loadCoupons() {
+  try {
+    coupons.value = await http.get<ClaimableCoupon[]>('/coupons/claimable')
+  } catch {
+    // 优惠券加载失败不阻塞首页
+  }
+}
+
+watch(() => auth.isLogin, loadCoupons)
 
 onMounted(() => {
   clock = window.setInterval(() => {

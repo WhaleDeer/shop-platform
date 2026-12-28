@@ -15,8 +15,8 @@
           <span>有效期至 {{ formatDate(c.endTime) }}</span>
         </div>
         <div class="coupon-op">
-          <el-button type="primary" size="small" :disabled="c.remaining <= 0" @click="claim(c)">
-            {{ c.remaining > 0 ? '立即领取' : '已抢光' }}
+          <el-button type="primary" size="small" :disabled="isClaimed(c) || c.remaining <= 0" @click="claim(c)">
+            {{ isClaimed(c) ? '已领取' : c.remaining > 0 ? '立即领取' : '已抢光' }}
           </el-button>
         </div>
       </div>
@@ -27,7 +27,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ApiError, formatDate } from '@shop/shared'
@@ -44,6 +44,7 @@ interface ClaimableCoupon {
   shopName: string | null
   perUserLimit: number
   remaining: number
+  claimedCount: number
   endTime: string
 }
 
@@ -51,6 +52,10 @@ const router = useRouter()
 const auth = useAuthStore()
 const list = ref<ClaimableCoupon[]>([])
 const loading = ref(false)
+
+function isClaimed(c: ClaimableCoupon) {
+  return c.claimedCount >= 1
+}
 
 async function load() {
   loading.value = true
@@ -78,6 +83,9 @@ async function claim(c: ClaimableCoupon) {
 }
 
 onMounted(load)
+watch(() => auth.isLogin, () => {
+  load()
+})
 </script>
 
 <style scoped>

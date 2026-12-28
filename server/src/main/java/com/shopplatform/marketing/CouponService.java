@@ -36,9 +36,9 @@ public class CouponService {
         if (issued >= total) {
             throw new BizException(ErrorCode.COUPON_SOLD_OUT);
         }
+        // 平台统一每人每券限领 1 张，忽略历史 per_user_limit 配置
         long mine = db.count("SELECT count(*) FROM user_coupon WHERE user_id = ? AND coupon_id = ?", userId, couponId);
-        long limit = ((Number) coupon.get("perUserLimit")).longValue();
-        if (mine >= limit) {
+        if (mine >= 1) {
             throw new BizException(ErrorCode.COUPON_LIMIT);
         }
         db.update("UPDATE coupon SET issued_count = issued_count + 1, updated_at = now() WHERE id = ?", couponId);
