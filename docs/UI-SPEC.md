@@ -11,6 +11,7 @@
 | 品牌 | `--brand` / `--brand-dark` | `#e1251b` / `#c81623`，主按钮、价格、选中态、链接 |
 | 浅底 | `--brand-light` / `--brand-soft` | `#fff1f0` / `#fff7f6`，标签、券面、价格区 |
 | 促销 | `--promo` | `#ff9500`，加入购物车、秒杀进度 |
+| 倒计时 | `--countdown-bg` / `--countdown-fg` / `--countdown-sep` | `#e1251b` / `#ffffff` / `#c81623`，秒杀倒计时红底白字数字块与分隔符（独立语义令牌，不依赖 `--surface`） |
 | 背景 | `--color-bg` / `--surface` / `--surface-muted` | `#f4f4f4` / `#ffffff` / `#f7f8fa` |
 | 文字 | `--color-text` / `--text-2` / `--color-muted` | `#222` / `#555` / `#888` |
 | 边框 | `--color-border` / `--color-border-strong` | `#f0f0f0` / `#e3e3e3` |

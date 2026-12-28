@@ -17,6 +17,11 @@
   --color-warning: #d97706;
   --color-error: #dc2626;
 
+  /* 倒计时（秒杀）配色：独立语义令牌，不依赖 --surface 别名 */
+  --countdown-bg: #e1251b;
+  --countdown-fg: #ffffff;
+  --countdown-sep: #c81623;
+
   /* 电商色板 */
   --brand: #e1251b;
   --brand-dark: #c81623;

@@ -61,7 +61,8 @@
       <div class="sec-head">
         <h3>限时秒杀</h3>
         <span v-if="countdown" class="countdown">
-          距结束 <template v-if="countdown.days > 0"><b>{{ countdown.days }}</b>天</template><b>{{ countdown.hours }}</b>:<b>{{ countdown.minutes }}</b>:<b>{{ countdown.seconds }}</b>
+          <span class="cd-label">距结束</span>
+          <template v-if="countdown.days > 0"><b>{{ countdown.days }}</b><span class="cd-sep">天</span></template><b>{{ countdown.hours }}</b><span class="cd-sep">:</span><b>{{ countdown.minutes }}</b><span class="cd-sep">:</span><b>{{ countdown.seconds }}</b>
         </span>
       </div>
       <div class="sk-grid">
@@ -597,20 +598,32 @@ onUnmounted(() => {
 .countdown {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   font-size: var(--font-xs);
-  color: var(--text-2);
+  color: var(--countdown-sep);
   white-space: nowrap;
 }
 
+.countdown .cd-label {
+  color: var(--text-3);
+}
+
 .countdown b {
+  min-width: 20px;
   padding: 2px 5px;
   border-radius: 3px;
-  background: var(--color-text);
-  color: var(--surface);
+  background: var(--countdown-bg);
+  color: var(--countdown-fg);
   font-size: var(--font-xs);
-  font-weight: 600;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: center;
   font-variant-numeric: tabular-nums;
+}
+
+.countdown .cd-sep {
+  font-weight: 700;
+  color: var(--countdown-sep);
 }
 
 .sk-grid {
