@@ -56,6 +56,7 @@ services:
       SHOP_ADMIN_USERNAME: ${SHOP_ADMIN_USERNAME:-admin}
       SHOP_ADMIN_PASSWORD: ${SHOP_ADMIN_PASSWORD:?请在 .env 填写 SHOP_ADMIN_PASSWORD}
       APP_DEMO_SEED: ${DEMO_SEED:-false}
+      APP_EXPOSE_DEV_CODE: ${EXPOSE_DEV_CODE:-false}
       APP_BASE_URL: http://server:8080
       APP_UPLOAD_DIR: /data/uploads
       APP_CORS_ORIGINS: ${APP_CORS_ORIGINS:-http://localhost}

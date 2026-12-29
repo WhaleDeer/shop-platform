@@ -6,7 +6,7 @@
         <button type="button" class="uploader-remove" aria-label="移除图片" @click="removeAt(index)">×</button>
       </div>
     </div>
-    <label class="uploader-trigger" :class="{ disabled: disabled || uploading }">
+    <label v-if="!atLimit" class="uploader-trigger" :class="{ disabled: disabled || uploading }">
       <input
         type="file"
         accept="image/jpeg,image/png,image/webp"
@@ -57,6 +57,7 @@ const urls = computed(() => {
   return props.modelValue ? [props.modelValue] : []
 })
 const limit = computed(() => Math.max(1, props.multiple ? props.max : 1))
+const atLimit = computed(() => urls.value.length >= limit.value)
 
 function update(next: string[]) {
   if (props.multiple) {

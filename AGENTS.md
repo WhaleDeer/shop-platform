@@ -30,7 +30,7 @@
 - 员工：`merchant1` 下 `erp_wh`（WAREHOUSE）、`erp_buy`（PURCHASER）、`erp_fin`（FINANCE）、`mer_ops`（MERCHANT OPERATOR）；`merchant3` 下 `erp_wh3`（WAREHOUSE），密码均为 `Staff@123456`
 - 演示数据：26 个商品（4 个一级类目 / 13 个二级类目）、3 个秒杀；商品主图在 `server/src/main/resources/static/demo/*.svg`，URL 为 `/demo/<slug>.svg`（`SecurityConfig` 放行 `/demo/**`，vite/nginx 已代理 `/demo`）
 - 登录页为纯登录卡片（不展示角色/演示账号）；登录后侧边栏按平台运营端（靛蓝）/ 商家中心（墨绿）/ ERP 仓储端（海蓝）分组换色
-- 开发模式短信验证码：`dev` profile `expose-dev-code: true`，注册接口回传 `devCode` 并记录到 Redis 列表；管理后台「数据与系统 → 短信验证码(开发)」（`/admin/platform/dev-sms-codes`，仅 DEV 构建且 SUPER 可见）调用 `/api/admin/dev/sms-codes`；生产 `expose-dev-code: false` 时该接口 404
+- 开发模式短信验证码：`dev`/`test` profile `expose-dev-code: true`，注册接口回传 `devCode` 并记录到 Redis 列表；管理后台「数据与系统 → 短信验证码(开发)」（`/admin/platform/dev-sms-codes`，仅 DEV 构建且 SUPER 可见）调用 `/api/admin/dev/sms-codes`；`prod` 默认 `APP_EXPOSE_DEV_CODE=false`（接口不返回 `devCode`、dev 接口 404），演示/联调部署可在 `.env` 设 `EXPOSE_DEV_CODE=true` 让注册页自动填入验证码
 - 短信验证码语义：发送后 5 分钟内有效，期间可重复校验使用（校验成功不删除 Redis，仅重新发送覆盖或到期失效）；同一手机号 60 秒发送冷却
 
 ## 约定
@@ -52,8 +52,8 @@
 - 数据一致性：折扣分摊用“分”最大余数法（每项非负且≤商品小计）；满减 reduce 必须 < threshold，预览与下单共用 0.01 保底口径；盘点完成按当前库存算差异流水并去重 SKU；采购收货锁采购单；对账 STOCK 统计 PENDING_PAY 与未退款 PAID 的 locked_stock；数据源会话时区 `Asia/Shanghai`，默认日期用 `LocalDate.now(ZoneId.of("Asia/Shanghai"))`
 - 会话与验证码：refresh 仅存 Redis jti 并登记 `auth:account-refresh:<accountId>`，refresh 用 Lua 原子消费；改密/员工重置/禁用账号/登出吊销对应 refresh；`/api/auth/logout` 允许只凭 refresh token；短信验证码 5 分钟可复用但错 5 次即作废（失败计数 `auth:sms:try:*`）
 - 审计：`AuditAspect` 脱敏 password/token/secret/accountNo/phone/receiver/contactPhone/accountName/address detail/businessLicenseUrl；detail 超 4000 字符落合法 JSON 摘要（`truncated=true` + `argsPreview`）而非裸截断；提现审核响应 account_no 掩码
-- 生产安全：prod profile 无任何默认口令/密钥（`SPRING_DATASOURCE_PASSWORD`/`SPRING_DATA_REDIS_PASSWORD`/`SHOP_JWT_SECRET`/`SHOP_SIM_SECRET`/`SHOP_ADMIN_PASSWORD` 必填，缺失即启动失败）；`.env.example` 必填项留空时 compose 拒绝启动；`DEMO_SEED` 默认 false；`application-dev.yml`/`application-test.yml` 才有本地默认口令
-- 密码：所有账号口令仅存 BCrypt 哈希（`account.password_hash`，60 字符 `$2a$10$...`，Spring `BCryptPasswordEncoder` 默认强度 10），登录 `matches` 校验；登录失败 5 次/10 分钟用 Redis 计数锁定；JWT 仅存浏览器 localStorage（access 2h + refresh 7d，refresh 以 jti 存 Redis 支持登出吊销）；短信验证码仅 dev/test 走 `expose-dev-code` 回传与日志，生产不写验证码日志，但真实短信通道尚未接入（上线注册前需接服务商）
+- 生产安全：prod profile 无任何默认口令/密钥（`SPRING_DATASOURCE_PASSWORD`/`SPRING_DATA_REDIS_PASSWORD`/`SHOP_JWT_SECRET`/`SHOP_SIM_SECRET`/`SHOP_ADMIN_PASSWORD` 必填，缺失即启动失败）；`.env.example` 必填项留空时 compose 拒绝启动；`DEMO_SEED` 与 `EXPOSE_DEV_CODE` 默认 false；`application-dev.yml`/`application-test.yml` 才有本地默认口令
+- 密码：所有账号口令仅存 BCrypt 哈希（`account.password_hash`，60 字符 `$2a$10$...`，Spring `BCryptPasswordEncoder` 默认强度 10），登录 `matches` 校验；登录失败 5 次/10 分钟用 Redis 计数锁定；JWT 仅存浏览器 localStorage（access 2h + refresh 7d，refresh 以 jti 存 Redis 支持登出吊销）；短信验证码默认仅 dev/test 走 `expose-dev-code` 回传与日志，演示部署需显式开启 `EXPOSE_DEV_CODE=true`；生产关闭且真实短信通道尚未接入（上线注册前需接服务商）
 - 用户端 UI：京东风电商视觉；页面与组件只引用 `apps/web-user/src/styles/tokens.css` 变量（裸 hex 仅允许在该文件），通用商品卡/步进器/图标/搜索联想/地址弹窗用 `apps/web-user/src/components/`（`AddressFormDialog.vue` 省市区三级下拉供结算、个人中心、秒杀弹窗复用；`SearchSuggest.vue` 用于桌面头部与列表页），改动同步 `docs/UI-SPEC.md`
 - 用户端页面与流程：`/shop/:id` 店铺页（`GET /api/catalog/shops/{id}` 仅 APPROVED+OPEN，404 空态）；目录 `GET /api/catalog/spus` 支持 `merchantId` 过滤并返回汇总默认仓可售库存 `availableStock`，售罄商品保留展示“已售罄/暂时缺货”；`/seckills/active` 保留售罄活动并返回 `soldOut`（首页显示已抢光）；结算多商家拆单直达 `/pay?orderNos=A,B` 批量收银台（余额逐笔支付/模拟渠道逐笔模拟，全部成功回订单列表）；商品详情规格按 `spec_def` 展示可点击规格值，缺货/不可售选项可选中并给出原因，秒杀提示仅对应 SKU 参与且加购按日常价；管理后台 `AdminLayout` 按平台/商家/ERP 三端分组，商家冻结复用同一 `buildMerchantGroups` helper
 - 优惠券：平台统一每人每券限领 1 张——`CouponService.claim` 按 `user_coupon` 累计领取数 ≥ 1 拒绝（COUPON_LIMIT），建券接口 `CouponReq` 不再收 `perUserLimit`（DB 列固定写 1）；`GET /api/coupons/claimable` 返回 `claimed_count`（未登录为 0），用户端已领按钮置灰「已领取」

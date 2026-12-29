@@ -29,11 +29,12 @@ cp .env.example .env
 | `SHOP_SIM_SECRET` | 模拟支付网关 HMAC 密钥（必填） |
 | `SHOP_ADMIN_USERNAME` / `SHOP_ADMIN_PASSWORD` | 平台超级管理员初始账号（首次启动自动创建，仅存 BCrypt 哈希；密码为空时后端拒绝启动） |
 | `DEMO_SEED` | 默认 `false`：不写入任何演示账号/演示商品。仅演示环境可显式设为 `true` |
+| `EXPOSE_DEV_CODE` | 默认 `false`：注册/重置验证码不返回 `devCode`。演示/联调环境可设为 `true`，验证码接口回传 `devCode` 并由注册页自动填入（生产接真实短信通道后保持 `false`） |
 | `APP_CORS_ORIGINS` | 同域反代填 `https://<SHOP_DOMAIN>`；跨域部署时填前端来源（逗号分隔） |
 
 `.env` 已在 `.gitignore` 中，不会进仓库。生产 profile 不含任何默认口令/密钥，缺项即启动失败。
 
-> 上线前须知：短信验证码目前是开发模式实现（仅写日志/回传 devCode），生产环境不会真实发短信，用户自助注册需要先接入短信服务商（阿里云/腾讯云等）。商家可由管理员创建或由已有账号申请入驻。
+> 上线前须知：短信验证码目前尚未接入真实通道；演示/联调部署可在 `.env` 设 `EXPOSE_DEV_CODE=true`，注册页获取验证码后会自动填入并显示 `devCode`。生产环境保持 `EXPOSE_DEV_CODE=false`，接短信服务商后用户才可自助注册。商家可由管理员创建或由已有账号申请入驻。
 
 ## 3. 启动整栈
 

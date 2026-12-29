@@ -80,23 +80,40 @@
         </section>
 
         <section id="security" class="card section">
-          <div class="section-title">个人资料</div>
-          <el-form label-position="top">
-            <el-form-item label="昵称"><el-input v-model="profileForm.nickname" /></el-form-item>
-            <el-form-item label="头像">
-              <ImageUploader v-model="profileForm.avatarUrl" trigger-text="上传头像" tip="建议正方形图片，支持 jpg / png / webp，单张不超过 5MB" />
-            </el-form-item>
-            <el-button type="primary" size="small" :loading="profileSaving" @click="saveProfile">保存资料</el-button>
-          </el-form>
+          <div class="section-head">
+            <div class="section-title">个人资料</div>
+            <el-button size="small" @click="openProfileEdit">编辑</el-button>
+          </div>
+          <div class="info-list">
+            <div class="info-row">
+              <span class="info-label">头像</span>
+              <div class="info-value info-avatar">
+                <img v-if="auth.profile?.avatarUrl" :src="auth.profile.avatarUrl" alt="头像">
+                <span v-else>{{ (auth.profile?.nickname ?? '用').slice(0, 1) }}</span>
+              </div>
+            </div>
+            <div class="info-row">
+              <span class="info-label">昵称</span>
+              <span class="info-value">{{ auth.profile?.nickname || '未设置' }}</span>
+            </div>
+            <div class="info-row">
+              <span class="info-label">登录账号</span>
+              <span class="info-value">{{ auth.profile?.loginName }}</span>
+            </div>
+          </div>
         </section>
 
         <section class="card section">
-          <div class="section-title">修改密码</div>
-          <el-form label-position="top">
-            <el-form-item label="原密码"><el-input v-model="pwdForm.oldPassword" type="password" show-password /></el-form-item>
-            <el-form-item label="新密码"><el-input v-model="pwdForm.newPassword" type="password" show-password placeholder="至少 8 位，含字母和数字" /></el-form-item>
-            <el-button type="primary" size="small" @click="changePassword">修改密码</el-button>
-          </el-form>
+          <div class="section-head">
+            <div class="section-title">登录密码</div>
+            <el-button size="small" @click="openPasswordEdit">修改密码</el-button>
+          </div>
+          <div class="info-list">
+            <div class="info-row">
+              <span class="info-label">密码</span>
+              <span class="info-value">已设置（••••••••）</span>
+            </div>
+          </div>
         </section>
 
         <section class="card section logout-card">
@@ -104,6 +121,36 @@
         </section>
       </div>
     </div>
+
+    <el-dialog v-model="profileEditVisible" title="编辑个人资料" width="460px" align-center>
+      <el-form label-position="top">
+        <el-form-item label="昵称">
+          <el-input v-model="profileForm.nickname" maxlength="64" placeholder="请输入昵称" />
+        </el-form-item>
+        <el-form-item label="头像">
+          <ImageUploader v-model="profileForm.avatarUrl" trigger-text="上传头像" tip="建议正方形图片，支持 jpg / png / webp，单张不超过 5MB" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="profileEditVisible = false">取消</el-button>
+        <el-button type="primary" :loading="profileSaving" @click="saveProfile">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="pwdEditVisible" title="修改密码" width="420px" align-center>
+      <el-form label-position="top">
+        <el-form-item label="原密码">
+          <el-input v-model="pwdForm.oldPassword" type="password" show-password />
+        </el-form-item>
+        <el-form-item label="新密码">
+          <el-input v-model="pwdForm.newPassword" type="password" show-password placeholder="至少 8 位，含字母和数字" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="pwdEditVisible = false">取消</el-button>
+        <el-button type="primary" :loading="pwdSaving" @click="changePassword">确认修改</el-button>
+      </template>
+    </el-dialog>
 
     <AddressFormDialog v-model="addrVisible" :editing="editingAddress" @created="loadAddresses" />
   </div>
@@ -130,6 +177,9 @@ const router = useRouter()
 const auth = useAuthStore()
 const loading = ref(false)
 const profileSaving = ref(false)
+const pwdSaving = ref(false)
+const profileEditVisible = ref(false)
+const pwdEditVisible = ref(false)
 const addresses = ref<AddressItem[]>([])
 const profileForm = reactive({ nickname: '', avatarUrl: '' })
 const pwdForm = reactive({ oldPassword: '', newPassword: '' })
@@ -241,15 +291,34 @@ async function loadAssets() {
   }
 }
 
+function openProfileEdit() {
+  profileForm.nickname = auth.profile?.nickname ?? ''
+  profileForm.avatarUrl = auth.profile?.avatarUrl ?? ''
+  profileEditVisible.value = true
+}
+
+function openPasswordEdit() {
+  pwdForm.oldPassword = ''
+  pwdForm.newPassword = ''
+  pwdEditVisible.value = true
+}
+
 async function saveProfile() {
   if (profileSaving.value) {
     return
   }
+  const nickname = profileForm.nickname.trim()
+  if (!nickname) {
+    ElMessage.warning('请输入昵称')
+    return
+  }
   profileSaving.value = true
   try {
-    const data = await http.put<Profile>('/auth/me', { nickname: profileForm.nickname, avatarUrl: profileForm.avatarUrl || null })
+    const data = await http.put<Profile>('/auth/me', { nickname, avatarUrl: profileForm.avatarUrl || null })
     auth.profile = data
+    profileForm.nickname = data.nickname
     profileForm.avatarUrl = data.avatarUrl ?? ''
+    profileEditVisible.value = false
     ElMessage.success('资料已保存')
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '保存失败')
@@ -259,17 +328,24 @@ async function saveProfile() {
 }
 
 async function changePassword() {
+  if (pwdSaving.value) {
+    return
+  }
   if (!pwdForm.oldPassword || !pwdForm.newPassword) {
     ElMessage.warning('请填写原密码和新密码')
     return
   }
+  pwdSaving.value = true
   try {
     await http.put('/auth/me/password', { ...pwdForm })
+    pwdEditVisible.value = false
     ElMessage.success('密码已修改，请重新登录')
     await auth.logout()
     await router.replace('/login')
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '修改失败')
+  } finally {
+    pwdSaving.value = false
   }
 }
 
@@ -499,6 +575,72 @@ onMounted(async () => {
 
 .small {
   font-size: var(--font-xs);
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.section-head .section-title {
+  margin-bottom: 0;
+}
+
+.info-list {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  padding: 2px 12px;
+}
+
+.info-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 8px 0;
+  border-top: 1px dashed var(--color-border);
+}
+
+.info-row:first-child {
+  border-top: none;
+}
+
+.info-label {
+  width: 72px;
+  flex-shrink: 0;
+  font-size: var(--font-sm);
+  color: var(--color-muted);
+}
+
+.info-value {
+  min-width: 0;
+  font-size: var(--font-sm);
+  color: var(--color-text);
+  word-break: break-all;
+}
+
+.info-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--brand-light);
+  border: 1px solid rgba(225, 37, 27, 0.25);
+  color: var(--brand);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+}
+
+.info-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 @media (max-width: 767px) {
